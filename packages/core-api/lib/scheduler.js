@@ -117,7 +117,7 @@ const claimEach = async ({ Model, filter, markField, attemptsField, maxAttempts 
   const result = { claimed: 0, sent: 0, failed: 0 };
   for (const { _id } of candidates) {
     // Update atómico: si otra corrida (u otro proceso) ya lo marcó, no se toca.
-    const doc = await Model.findOneAndUpdate({ _id, ...pending }, { $set: { [markField]: now } }, { new: true });
+    const doc = await Model.findOneAndUpdate({ _id, ...pending }, { $set: { [markField]: now } }, { returnDocument: "after" });
     if (!doc) continue;
     result.claimed += 1;
     try {

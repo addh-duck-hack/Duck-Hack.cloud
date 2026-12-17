@@ -262,7 +262,7 @@ function registerRoutes(app, ctx) {
     try {
       const set = Object.fromEntries(Object.entries(req.body).map(([key, value]) => [`dashboardPreferences.${key}`, value]));
       const user = Object.keys(set).length
-        ? await models().User.findByIdAndUpdate(req.user.id, { $set: set }, { new: true }).select("dashboardPreferences").lean()
+        ? await models().User.findByIdAndUpdate(req.user.id, { $set: set }, { returnDocument: "after" }).select("dashboardPreferences").lean()
         : await models().User.findById(req.user.id).select("dashboardPreferences").lean();
       return res.status(200).json(viewPreferences(user?.dashboardPreferences));
     } catch (error) {

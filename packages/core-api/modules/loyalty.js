@@ -362,7 +362,7 @@ function registerRoutes(app, ctx) {
       const account = await Account.findOneAndUpdate(
         { customer: user._id, rewardsAvailable: { $gte: 1 } },
         { $inc: { rewardsAvailable: -1 } },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
       if (!account) return sendError(res, 409, "NO_REWARD_AVAILABLE", "Este cliente no tiene beneficios disponibles.");
       const settings = await getLoyaltySettings(mongooseConnection);
