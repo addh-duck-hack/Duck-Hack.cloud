@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { apiFetch } from '../utils/apiClient';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { PAGES } from '../seo/pages';
 import logo from '../assets/logo.png';
 import { useStoreConfig, resolveStoreImageUrl, handleImageFallback } from '../hooks/useStoreConfig';
 import './VerifyUser.css';
 
 const VerifyUser = () => {
+  usePageMeta(PAGES.verificar);
   const { config } = useStoreConfig();
   const logoSrc = resolveStoreImageUrl(config?.logoUrl) || logo;
   const brandName = config?.storeName || 'Duck-Hack';

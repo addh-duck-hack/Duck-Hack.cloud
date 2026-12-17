@@ -1,33 +1,17 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { NOT_FOUND_PAGE } from '../seo/pages';
 import './NotFound.css';
 
 // 404 del sitio: cualquier ruta que no exista. Va dentro de AppShell (con menú
-// y footer). nginx sirve index.html para toda ruta (BrowserRouter), así que el
-// servidor responde 200: por eso se marca `noindex` mientras esta página está
-// montada, para que los buscadores no indexen URLs inexistentes.
+// y footer). nginx ya responde 404 a las rutas desconocidas (sirve 404.html,
+// ver nginx.conf y el plugin seoPages de vite.config.js); además la página se
+// marca `noindex` y sin canonical, por si se llega aquí navegando dentro del
+// sitio o desde /clientes sin testimonios.
 const NotFound = () => {
-  usePageMeta('Página no encontrada', 'La página que buscas no existe o se movió.');
+  usePageMeta(NOT_FOUND_PAGE);
   const location = useLocation();
-
-  useEffect(() => {
-    // index.html ya trae <meta name="robots" content="index, follow">: se
-    // cambia mientras dure el 404 y se restaura al salir.
-    let tag = document.querySelector('meta[name="robots"]');
-    const created = !tag;
-    if (created) {
-      tag = document.createElement('meta');
-      tag.setAttribute('name', 'robots');
-      document.head.appendChild(tag);
-    }
-    const previous = tag.getAttribute('content');
-    tag.setAttribute('content', 'noindex, follow');
-    return () => {
-      if (created) tag.remove();
-      else tag.setAttribute('content', previous);
-    };
-  }, []);
 
   return (
     <section className="not-found">

@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import App from './App';
 
-test('muestra el loader de Duck-Hack al montar', () => {
+// Sin pantalla de carga: el sitio (menú con el logo) se pinta en el primer
+// render, sin esperar ningún temporizador.
+test('pinta el sitio de inmediato al montar', () => {
   render(<App />);
-  const logo = screen.getByAltText(/duck-hack/i);
-  expect(logo).toBeInTheDocument();
+  expect(screen.getAllByAltText(/duck-hack/i).length).toBeGreaterThan(0);
 });

@@ -2,6 +2,7 @@
 import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { PAGES } from '../seo/pages';
 import { useStoreConfig } from '../hooks/useStoreConfig';
 import { pickList } from '../utils/storeConfigLists';
 import RichText from './RichText';
@@ -203,10 +204,7 @@ const packageWhatsappLink = (configuredLink, packageName) => {
 };
 
 const Services = () => {
-  usePageMeta(
-    'Precios de Sitios Web y Hosting',
-    'Sitio para tu negocio desde $1,500 MXN, sitio de noticias en WordPress desde $3,000 MXN y hosting desde $250 MXN al mes. Soporte técnico en español.'
-  );
+  usePageMeta(PAGES.precios);
 
   const { config } = useStoreConfig();
   const commonChecks = useMemo(

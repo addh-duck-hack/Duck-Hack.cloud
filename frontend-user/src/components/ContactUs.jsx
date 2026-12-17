@@ -1,6 +1,7 @@
 // src/components/ContactUs.js
 import React, { useMemo, useState } from 'react';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { PAGES } from '../seo/pages';
 import { getApiBaseUrl } from '../utils/apiClient';
 import { useStoreConfig } from '../hooks/useStoreConfig';
 import { pickList } from '../utils/storeConfigLists';
@@ -13,10 +14,7 @@ const DEFAULT_CONTACT_EMAIL = 'redes.sociales@duck-hack.com';
 const DEFAULT_CONTACT_PHONE_LABEL = '+52 566 165 3418';
 
 const ContactUs = () => {
-  usePageMeta(
-    'Contacto',
-    'Contáctanos por WhatsApp o correo electrónico. Respondemos en español, directo desde nuestro equipo.'
-  );
+  usePageMeta(PAGES.contacto);
 
   const { config } = useStoreConfig();
   const whatsapp = config?.socialLinks?.whatsapp || DEFAULT_WHATSAPP;

@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import seoPages from "./seoPagesPlugin.js";
 
 // Migrado de Create React App (react-scripts, ya sin mantenimiento) a Vite.
 // Se conservan a propósito:
@@ -18,7 +19,8 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
-    plugins: [react()],
+    // seoPages: un HTML por ruta con sus metadatos + 404.html + sitemap.xml (ver seoPagesPlugin.js).
+    plugins: [react(), seoPages()],
     envPrefix: "REACT_APP_",
     define: clientEnv,
     server: { port: 3000, host: true, open: false },

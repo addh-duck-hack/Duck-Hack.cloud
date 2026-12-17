@@ -2,6 +2,7 @@
 import React from 'react';
 import { useStoreConfig } from '../hooks/useStoreConfig';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { PAGES } from '../seo/pages';
 import './LegalNotice.css';
 
 // Fallback — datos de identidad reales, usados mientras carga el
@@ -18,7 +19,7 @@ const FALLBACK_LEGAL_IDENTITY = {
 };
 
 const LegalNotice = () => {
-  usePageMeta('Aviso Legal', 'Identificación de la empresa, condiciones de uso y demás términos legales de Duck-Hack.');
+  usePageMeta(PAGES.avisoLegal);
 
   const { config } = useStoreConfig();
   const legal = { ...FALLBACK_LEGAL_IDENTITY, ...Object.fromEntries(Object.entries(config?.legalIdentity || {}).filter(([, v]) => v)) };

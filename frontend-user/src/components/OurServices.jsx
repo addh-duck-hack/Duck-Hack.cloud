@@ -1,6 +1,7 @@
 // src/components/OurServices.js
 import React, { useMemo, useState } from 'react';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { PAGES } from '../seo/pages';
 import { useStoreConfig } from '../hooks/useStoreConfig';
 import { pickList } from '../utils/storeConfigLists';
 import RichText from './RichText';
@@ -54,10 +55,7 @@ export const FALLBACK_SERVICES = [
 ];
 
 const OurServices = () => {
-  usePageMeta(
-    'Servicios de Diseño, Desarrollo y Hosting',
-    'Diseño web, desarrollo web, apps nativas, imagen corporativa, hosting y servicios en la nube. Seis servicios, un mismo equipo.'
-  );
+  usePageMeta(PAGES.servicios);
 
   const { config } = useStoreConfig();
   const services = useMemo(() => pickList(config?.services, FALLBACK_SERVICES), [config]);

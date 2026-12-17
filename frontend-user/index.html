@@ -40,6 +40,10 @@
 
     <title>Duck-Hack — Hosting, Desarrollo Web y Apps a la Medida</title>
 
+    <!-- Fondo oscuro desde el primer pintado (antes de que llegue el CSS del
+         bundle), para que no haya un destello blanco al abrir el sitio. -->
+    <style>html, body { background-color: #050f16; }</style>
+
     <!-- Datos estructurados (schema.org) para búsquedas locales/rich results -->
     <script type="application/ld+json">
       {
@@ -80,7 +84,7 @@
     </script>
   </head>
   <body>
-    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <noscript>Activa JavaScript en tu navegador para ver este sitio.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/index.jsx"></script>
   </body>

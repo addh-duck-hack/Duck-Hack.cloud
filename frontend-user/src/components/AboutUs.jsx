@@ -5,6 +5,7 @@ import adrianPhoto from '../assets/collaborators/adrian.webp';
 import gerardoPhoto from '../assets/collaborators/gerardo.webp';
 import cesarPhoto from '../assets/collaborators/cesar.webp';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { PAGES } from '../seo/pages';
 import { useStoreConfig, resolveStoreImageUrl } from '../hooks/useStoreConfig';
 import { pickList } from '../utils/storeConfigLists';
 import RichText from './RichText';
@@ -52,10 +53,7 @@ const FALLBACK_TEAM = [
 ];
 
 const AboutUs = () => {
-  usePageMeta(
-    'Quiénes Somos',
-    'Conoce al equipo de Duck-Hack: más de 5 años de experiencia en desarrollo web y hosting para negocios en México.'
-  );
+  usePageMeta(PAGES.nosotros);
 
   const { config } = useStoreConfig();
   const team = useMemo(() => pickList(config?.teamMembers, FALLBACK_TEAM), [config]);

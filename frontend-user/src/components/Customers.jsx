@@ -1,6 +1,7 @@
 // src/components/Customers.js
 import React, { useMemo } from 'react';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { PAGES } from '../seo/pages';
 import { useStoreConfig, resolveStoreImageUrl } from '../hooks/useStoreConfig';
 import { sortActive } from '../utils/storeConfigLists';
 import NotFound from './NotFound';
@@ -8,17 +9,15 @@ import RichText from './RichText';
 import './Customers.css';
 
 const Customers = () => {
-  usePageMeta(
-    'Clientes',
-    'Negocios que ya confían su presencia en línea al hosting y desarrollo web de Duck-Hack.'
-  );
-
   // Sin datos estáticos de respaldo: los clientes salen solo de StoreConfig
   // (admin → Configurar tienda → Testimonios). Mientras carga no se pinta nada
   // (evita un 404 momentáneo); si la API falla o no hay testimonios activos,
   // la página es un 404.
   const { config, isLoading } = useStoreConfig();
   const clients = useMemo(() => sortActive(config?.testimonials || []), [config]);
+  // Sin clientes se pinta <NotFound />, que pone sus propios metadatos (noindex):
+  // aquí no se tocan, o este efecto (el del padre corre después) los pisaría.
+  usePageMeta(isLoading || clients.length ? PAGES.clientes : null);
 
   if (isLoading) return null;
   if (!clients.length) return <NotFound />;

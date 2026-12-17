@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { PAGES } from '../seo/pages';
 import { useStoreConfig, resolveStoreImageUrl } from '../hooks/useStoreConfig';
 import { pickList } from '../utils/storeConfigLists';
 import RichText from './RichText';
@@ -103,7 +104,7 @@ const animateCount = (el, rawValue, reduceMotion) => {
 };
 
 const Inicio = () => {
-  usePageMeta();
+  usePageMeta(PAGES.inicio);
   const { config } = useStoreConfig();
 
   const slides = useMemo(
