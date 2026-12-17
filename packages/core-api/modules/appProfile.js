@@ -396,7 +396,7 @@ function registerRoutes(app, ctx) {
       const doc = await AppProfile.findOneAndUpdate(
         { singletonKey: "default" },
         { $set: profile },
-        { new: true, upsert: true, setDefaultsOnInsert: true }
+        { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
       ).lean();
       const saved = { groups: doc.groups, logout: doc.logout, rateApp: doc.rateApp, isDefault: false, updatedAt: doc.updatedAt };
       return res.status(200).json({ message: "Perfil de la app guardado.", ...(await editorResponse(saved)) });

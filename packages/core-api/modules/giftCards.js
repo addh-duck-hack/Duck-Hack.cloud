@@ -156,7 +156,7 @@ function registerRoutes(app, ctx) {
   const authorizer = createModuleAuthorizer({ mongooseConnection, sendError });
 
   const nextNumber = async () => {
-    const doc = await Settings.findOneAndUpdate({ singletonKey: "default" }, { $inc: { lastNumber: 1 } }, { new: true, upsert: true }).lean();
+    const doc = await Settings.findOneAndUpdate({ singletonKey: "default" }, { $inc: { lastNumber: 1 } }, { returnDocument: "after", upsert: true }).lean();
     return doc.lastNumber;
   };
 
@@ -275,7 +275,7 @@ function registerRoutes(app, ctx) {
         },
         $push: { movements: { type: "purchase", delta: card.amount, note: card.source === "staff" ? "Venta en mostrador" : "Pago confirmado", by: by || null, at: now } },
       },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!updated) return null;
     notifyCard(updated, ["delivered"]);

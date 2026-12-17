@@ -123,14 +123,14 @@ const adjustStock = async (connection, lines, meta, { createIfMissing = false } 
     if (!line.delta) continue;
     try {
       const filter = { product: line.product, variant: line.variant || null };
-      let updated = await Inventory.findOneAndUpdate(filter, { $inc: { quantity: line.delta } }, { new: true });
+      let updated = await Inventory.findOneAndUpdate(filter, { $inc: { quantity: line.delta } }, { returnDocument: "after" });
       if (!updated && createIfMissing && line.delta > 0) {
         try {
           updated = await Inventory.create({ ...filter, quantity: line.delta, status: recalculateStatus(line.delta, 0) });
         } catch (error) {
           // Otro request lo creó a la vez: se reintenta como $inc.
           if (error?.code !== 11000) throw error;
-          updated = await Inventory.findOneAndUpdate(filter, { $inc: { quantity: line.delta } }, { new: true });
+          updated = await Inventory.findOneAndUpdate(filter, { $inc: { quantity: line.delta } }, { returnDocument: "after" });
         }
       }
       if (!updated) continue;
