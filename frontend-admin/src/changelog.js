@@ -11,6 +11,13 @@
 // `kind`: "new" (función nueva) | "improvement" | "fix".
 const CHANGELOG = [
   {
+    id: "2026-12-17-actualizaciones-seguridad",
+    date: "2026-12-17",
+    kind: "improvement",
+    title: "Actualizaciones de seguridad",
+    body: "Actualizamos los componentes internos de tu panel y de tu tienda a sus versiones más recientes para protegerlos de fallas de seguridad conocidas. No cambia nada en tu forma de trabajar: todo sigue funcionando igual, pero con mayor protección para tu información y la de tus clientes.",
+  },
+  {
     id: "2026-11-18-ver-comprobantes-pedido",
     date: "2026-11-18",
     kind: "fix",

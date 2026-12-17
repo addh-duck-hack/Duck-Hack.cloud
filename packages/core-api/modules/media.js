@@ -247,7 +247,7 @@ function registerRoutes(app, ctx) {
       const doc = await Media.findOneAndUpdate(
         { fileName },
         { $set: update, $setOnInsert: { fileName } },
-        { new: true, upsert: true, runValidators: true }
+        { returnDocument: "after", upsert: true, runValidators: true }
       ).lean();
       return res.status(200).json({ message: "Medio actualizado.", item: toItem(fileName, stat, doc) });
     } catch (error) {

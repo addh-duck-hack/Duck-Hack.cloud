@@ -475,7 +475,7 @@ function registerRoutes(app, ctx) {
             { customer: req.user.id },
             // Un cambio es un abandono nuevo: se puede volver a recordar.
             { $set: { items, itemsUpdatedAt: new Date(), reminderClaimedAt: null, reminderAttempts: 0 } },
-            { new: true, upsert: true, setDefaultsOnInsert: true }
+            { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
           ).lean()
         : current;
       return respond(res, cart);

@@ -117,7 +117,7 @@ const savePermissions = async (connection, { enabledModules, roles }) => {
     .findOneAndUpdate(
       { singletonKey: "default" },
       { $set: { enabledModules: normalizeKeys(enabledModules), roles } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
     )
     .lean();
   cache.delete(connection);

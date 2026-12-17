@@ -83,7 +83,7 @@ const addMovement = async (connection, { customer, program, delta, reason, order
   const account = await LoyaltyAccount.findOneAndUpdate(
     { customer },
     { $inc: { [field]: applied }, ...(Object.keys(set).length ? { $set: set } : {}) },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
   ).lean();
   const balance = round2(account[field]);
   await LoyaltyLedger.create({ customer, program, delta: applied, balanceAfter: balance, reason, order, appointment, note, by });
@@ -98,7 +98,7 @@ const reservePoints = async (connection, customer, amount) => {
   const account = await LoyaltyAccount.findOneAndUpdate(
     { customer, points: { $gte: amount } },
     { $inc: { points: -amount }, $set: { lastActivityAt: new Date(), expiryWarnedAt: null } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
   return Boolean(account);
 };
@@ -206,7 +206,7 @@ const syncAppointmentStamps = async (Appointment, connection, appointment, { onR
     const full = await LoyaltyAccount.findOneAndUpdate(
       { customer, stamps: { $gte: goal } },
       { $inc: { stamps: -goal, rewardsAvailable: 1 } },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (full) {
       await connection.models.LoyaltyLedger.create({
@@ -233,7 +233,7 @@ const syncAppointmentStamps = async (Appointment, connection, appointment, { onR
       const updated = await LoyaltyAccount.findOneAndUpdate(
         { customer, rewardsAvailable: { $gte: 1 } },
         { $inc: { rewardsAvailable: -1 }, $set: { stamps: goal - 1 } },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
       if (updated) {
         await connection.models.LoyaltyLedger.create({

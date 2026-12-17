@@ -500,7 +500,7 @@ function registerRoutes(app, ctx) {
           },
           $push: { payments: { $each: payments } },
         },
-        { new: true }
+        { returnDocument: "after" }
       );
       if (!sale) return sendError(res, 409, "WHOLESALE_SALE_NOT_DRAFT", "La venta ya fue entregada o cancelada.");
       await adjustStock(
@@ -524,7 +524,7 @@ function registerRoutes(app, ctx) {
       const sale = await Sale.findOneAndUpdate(
         { _id: req.sale._id, status: req.sale.status, "payments.0": { $exists: false } },
         { $set: { status: "cancelled", cancelledAt: new Date(), balance: 0 } },
-        { new: true }
+        { returnDocument: "after" }
       );
       if (!sale) return sendError(res, 409, "WHOLESALE_SALE_CHANGED", "La venta cambió mientras tanto; recarga e intenta de nuevo.");
       if (wasDelivered) {
@@ -567,7 +567,7 @@ function registerRoutes(app, ctx) {
           $push: { payments: { amount: amount.value, paidAt, method, note: asTrimmedString(p.note).slice(0, 300), by: req.user?.id || null } },
           $inc: { balance: -amount.value, amountPaid: amount.value },
         },
-        { new: true }
+        { returnDocument: "after" }
       );
       if (!updated) {
         return sendError(res, 409, "PAYMENT_EXCEEDS_BALANCE", `El abono es mayor al saldo pendiente ($${round2(req.sale.balance)}).`);

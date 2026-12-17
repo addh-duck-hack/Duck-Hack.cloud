@@ -819,7 +819,7 @@ function registerRoutes(app, ctx) {
             $set: { status: "cancelled", cancelledAt: now, cancelledBy: "system", cancelReason: DEPOSIT_EXPIRED_REASON },
             $push: { history: { type: "status", from: "pending_deposit", to: "cancelled", by: "system", at: now } },
           },
-          { new: true }
+          { returnDocument: "after" }
         );
         if (cancelled) notifyAppointment(cancelled, { customer: "deposit_expired", business: "deposit_expired", reason: DEPOSIT_EXPIRED_REASON });
       },
@@ -959,7 +959,7 @@ function registerRoutes(app, ctx) {
       const taken = await Specialist.findOneAndUpdate(
         { _id: specialistId, $or: [{ "bookingLock.until": null }, { "bookingLock.until": { $lt: now } }] },
         { $set: { bookingLock: { token, until: new Date(now.getTime() + LOCK_MS) } } },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
       if (taken) {
         try {
@@ -1007,7 +1007,7 @@ function registerRoutes(app, ctx) {
     const doc = await Settings.findOneAndUpdate(
       { singletonKey: "default" },
       { $inc: { lastAppointmentNumber: 1 } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
     ).lean();
     return doc.lastAppointmentNumber;
   };
@@ -2074,7 +2074,7 @@ function registerRoutes(app, ctx) {
       const updated = await Appointment.findOneAndUpdate(
         { _id: appointment._id, "mediaConsent.given": true, [`media.${MAX_APPOINTMENT_MEDIA - 1}`]: { $exists: false } },
         { $push: { media: { path: mediaPath, kind, addedBy: req.user.id } } },
-        { new: true }
+        { returnDocument: "after" }
       );
       if (!updated) {
         await discardMediaFile(fileName);
@@ -2096,7 +2096,7 @@ function registerRoutes(app, ctx) {
       const mediaPath = `uploads/${fileName}`;
       const { appointment } = req;
       if (!appointment.media.some((m) => m.path === mediaPath)) return sendError(res, 404, "MEDIA_NOT_FOUND", "Ese archivo no está en la cita.");
-      const updated = await Appointment.findByIdAndUpdate(appointment._id, { $pull: { media: { path: mediaPath } } }, { new: true });
+      const updated = await Appointment.findByIdAndUpdate(appointment._id, { $pull: { media: { path: mediaPath } } }, { returnDocument: "after" });
       const usages = await findMediaUsages(mongooseConnection, mediaPath, { exceptAppointment: appointment._id });
       const doc = await mongooseConnection.models.Media?.findOne({ fileName }).select("inGallery").lean();
       const keep = usages.length > 0 || Boolean(doc?.inGallery);

@@ -1255,7 +1255,7 @@ function registerRoutes(app, ctx) {
       const updated = await StoreConfig.findOneAndUpdate(
         { singletonKey: "default" },
         { $set: updateData, $setOnInsert: { singletonKey: "default" } },
-        { upsert: true, new: true, runValidators: true }
+        { upsert: true, returnDocument: "after", runValidators: true }
       );
 
       return res.status(200).json({
