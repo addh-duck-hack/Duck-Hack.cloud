@@ -285,7 +285,7 @@ function registerRoutes(app, ctx) {
       const changed = await StockState.findOneAndUpdate(
         { _id: state._id, available: state.available },
         { $set: { available, changedAt: now } },
-        { new: true }
+        { returnDocument: "after" }
       );
       if (!changed || !available) continue;
       restocked += 1;

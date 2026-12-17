@@ -436,7 +436,7 @@ function registerRoutes(app, ctx) {
       const tx = await Transaction.findOneAndUpdate(
         { source: "opening_balance" },
         { $set: { type: amount >= 0 ? "income" : "expense", amount: round2(Math.abs(amount)), date, category: "Saldo inicial", description: "Saldo inicial", by: req.user?.id || null } },
-        { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
+        { returnDocument: "after", upsert: true, setDefaultsOnInsert: true, runValidators: true }
       );
       return res.status(200).json({ message: "Saldo inicial guardado.", openingBalance: sanitizeDoc(tx) });
     } catch (error) {
@@ -736,7 +736,7 @@ function registerRoutes(app, ctx) {
     try {
       const receivedAt = parseDate(req.body?.receivedAt, new Date());
       if (!receivedAt) return sendError(res, 400, "VALIDATION_ERROR", "La fecha no es válida.");
-      const purchase = await Purchase.findOneAndUpdate({ _id: req.purchase._id, status: "draft" }, { $set: { status: "received", receivedAt } }, { new: true });
+      const purchase = await Purchase.findOneAndUpdate({ _id: req.purchase._id, status: "draft" }, { $set: { status: "received", receivedAt } }, { returnDocument: "after" });
       if (!purchase) return sendError(res, 409, "PURCHASE_NOT_DRAFT", "La compra ya fue recibida o cancelada.");
       await adjustStock(mongooseConnection, stockLines(purchase, 1), { reason: "purchase", refKind: "Purchase", refId: purchase._id, refLabel: `Compra #${purchase.folio}`, by: req.user?.id || null }, { createIfMissing: true });
       return res.status(200).json({ message: "Compra recibida: inventario actualizado.", purchase: sanitizeDoc(purchase) });
@@ -785,7 +785,7 @@ function registerRoutes(app, ctx) {
       const purchase = await Purchase.findOneAndUpdate(
         { _id: req.purchase._id, status: previousStatus, paidAt: null },
         { $set: { status: "cancelled", cancelledAt: new Date() } },
-        { new: true }
+        { returnDocument: "after" }
       );
       if (!purchase) return sendError(res, 409, "PURCHASE_CHANGED", "La compra cambió mientras tanto; recarga e intenta de nuevo.");
       if (previousStatus === "received") {

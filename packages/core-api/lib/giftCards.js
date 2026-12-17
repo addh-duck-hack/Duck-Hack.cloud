@@ -56,11 +56,11 @@ const debitCard = async (connection, cardId, amount, movement = {}) => {
   const updated = await GiftCard.findOneAndUpdate(
     { _id: cardId, status: "active", balance: { $gte: value }, $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] },
     { $inc: { balance: -value }, $push: { movements: { type: "redeem", ...movement, delta: -value, at: now } } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!updated) return null;
   if (updated.balance <= 0.004) {
-    return GiftCard.findOneAndUpdate({ _id: cardId, status: "active", balance: { $lte: 0.004 } }, { $set: { status: "used", balance: 0 } }, { new: true }).then((doc) => doc || updated);
+    return GiftCard.findOneAndUpdate({ _id: cardId, status: "active", balance: { $lte: 0.004 } }, { $set: { status: "used", balance: 0 } }, { returnDocument: "after" }).then((doc) => doc || updated);
   }
   return updated;
 };
@@ -75,10 +75,10 @@ const creditCard = async (connection, cardId, amount, movement = {}) => {
   const updated = await GiftCard.findOneAndUpdate(
     { _id: cardId, status: { $in: ["active", "used", "expired"] } },
     { $inc: { balance: value }, $push: { movements: { type: "refund", ...movement, delta: value, at: now } } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (updated && updated.status === "used" && !isExpired(updated, now)) {
-    return GiftCard.findOneAndUpdate({ _id: cardId, status: "used" }, { $set: { status: "active" } }, { new: true }).then((doc) => doc || updated);
+    return GiftCard.findOneAndUpdate({ _id: cardId, status: "used" }, { $set: { status: "active" } }, { returnDocument: "after" }).then((doc) => doc || updated);
   }
   return updated;
 };

@@ -365,7 +365,7 @@ function registerRoutes(app, ctx) {
       const doc = await AppHome.findOneAndUpdate(
         { singletonKey: "default" },
         { $set: { sections, schemaVersion: SCHEMA_VERSION } },
-        { new: true, upsert: true, setDefaultsOnInsert: true }
+        { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
       ).lean();
       return res.status(200).json({ message: "Home de la app guardado.", ...toResponse(sanitizeDoc(doc)) });
     } catch (error) {

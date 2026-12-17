@@ -37,6 +37,8 @@ STORE-CONFIG-DYNAMIC-PLAN.md
 
 # Docs
 docs/
+.archify/
+.claude/
 
 # Diseños locales
 design-store/

@@ -221,18 +221,11 @@ const userSchema = new mongoose.Schema({
   },
 });
 
-userSchema.pre("save", async function (next) {
-  const user = this;
-  if (!user.isModified("password")) {
-    return next();
-  }
-  try {
-    const salt = await bcrypt.genSalt(10);
-    user.password = await bcrypt.hash(user.password, salt);
-    next();
-  } catch (error) {
-    next(error);
-  }
+// Mongoose 9: pre hooks no reciben `next`; un error lanzado aquí rechaza el save().
+userSchema.pre("save", async function () {
+  if (!this.isModified("password")) return;
+  const salt = await bcrypt.genSalt(10);
+  this.password = await bcrypt.hash(this.password, salt);
 });
 
 userSchema.methods.comparePassword = async function (candidatePassword) {
@@ -794,7 +787,7 @@ function registerRoutes(app, ctx) {
         // nuevo rol debe aplicar de inmediato, no al vencer el token de 1 h).
         const roleChanged = updateData.role !== undefined && updateData.role !== currentUser.role;
         const mongoUpdate = roleChanged ? { $set: updateData, $inc: { tokenVersion: 1 } } : updateData;
-        const updatedUser = await User.findByIdAndUpdate(userId, mongoUpdate, { new: true });
+        const updatedUser = await User.findByIdAndUpdate(userId, mongoUpdate, { returnDocument: "after" });
 
         if (!updatedUser) {
           return sendError(res, 404, "USER_NOT_FOUND", "Usuario no encontrado");
@@ -871,7 +864,7 @@ function registerRoutes(app, ctx) {
         const user = await User.findByIdAndUpdate(
           req.params.id,
           { $addToSet: { favorites: productId } },
-          { new: true }
+          { returnDocument: "after" }
         ).populate(FAVORITES_POPULATE);
         if (!user) {
           return sendError(res, 404, "USER_NOT_FOUND", "Usuario no encontrado");
@@ -895,7 +888,7 @@ function registerRoutes(app, ctx) {
         const user = await User.findByIdAndUpdate(
           req.params.id,
           { $pull: { favorites: req.params.productId } },
-          { new: true }
+          { returnDocument: "after" }
         ).populate(FAVORITES_POPULATE);
         if (!user) {
           return sendError(res, 404, "USER_NOT_FOUND", "Usuario no encontrado");
