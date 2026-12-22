@@ -122,7 +122,20 @@ vault, not in this repo).
   has its own SKU, stock and optional price/image; `lib/purchaseLimits.js
   #filterInStock` resolves them for the public catalog. Public listing
   supports `q`/`category`/`featured`/price/sort/pagination, plus
-  `/public/:id/related`.
+  `/public/:id/related`. Internal cost fields (`cost`, `previousCost`,
+  `targetMargin`, `referencePrices`; variants carry `cost` too) are stripped
+  from everything public by `filterInStock` (`lib/pricing.js
+  #PRIVATE_PRODUCT_FIELDS`).
+- `lib/pricing.js` — landed cost and suggested price (pure functions): a
+  purchase's `tripExpenses` (fuel, tolls…) are spread **by value** over its
+  product lines → `landedUnitCost`; suggested price = landed cost × (1 +
+  markup %), markup on cost, cascading `Product.targetMargin` →
+  `Category.targetMargin` → `StoreConfig.pricing.defaultMargin`, rounded up
+  per `StoreConfig.pricing.rounding`. Used by `modules/storeAccounting.js`
+  (receiving a purchase writes the landed cost to the product/variant;
+  `GET /purchases/:id/pricing` + `POST /purchases/:id/apply-prices`, the
+  latter also needs `products`). Mirrored for live previews in
+  `frontend-admin/src/utils/pricing.js` — keep both in sync.
 - `modules/inventory.js` — stock per product, or per product + variant
   (`/api/inventory`). Data from before categories/variants needs
   `backend/scripts/migrate-categories-variants.mongo.js` once per store.

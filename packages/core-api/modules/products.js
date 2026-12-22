@@ -38,10 +38,12 @@ const { getPurchaseLimit, filterInStock } = require("../lib/purchaseLimits");
 const { createModuleAuthorizer } = require("../lib/permissions");
 const { hasVariants, normalizeOptions, normalizeVariants, validateVariants } = require("../lib/variants");
 const { findCategoryByRef } = require("./categories");
+const { parseMargin, PRIVATE_PRODUCT_FIELDS } = require("../lib/pricing");
 
 const MAX_ATTRIBUTES = 30;
 const MAX_ATTRIBUTE_NAME = 60;
 const MAX_ATTRIBUTE_VALUE = 300;
+const MAX_REFERENCE_PRICES = 10;
 
 const productAttributeSchema = new mongoose.Schema(
   {
@@ -69,7 +71,23 @@ const productVariantSchema = new mongoose.Schema({
   compareAtPrice: { type: Number, min: 0 },
   image: { type: String, trim: true, maxlength: 300 },
   isActive: { type: Boolean, default: true },
+  // Costo real de la variante (último viaje recibido) y el anterior, para
+  // avisar si subió. Internos, ver PRIVATE_PRODUCT_FIELDS.
+  cost: { type: Number, min: 0 },
+  previousCost: { type: Number, min: 0 },
 });
+
+// Precio del mismo producto en otro lado (Costco en línea, Amazon, Mercado
+// Libre…), para comparar al fijar el precio. Solo informativo.
+const referencePriceSchema = new mongoose.Schema(
+  {
+    source: { type: String, required: true, trim: true, maxlength: 60 },
+    price: { type: Number, required: true, min: 0 },
+    url: { type: String, trim: true, maxlength: 500, default: "" },
+    checkedAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
 
 const PRODUCT_DESCRIPTION_MAX = 20000;
 
@@ -94,6 +112,20 @@ const productSchema = new mongoose.Schema(
     // modules/reviews.js al moderar; nunca se aceptan del payload.
     ratingAvg: { type: Number, min: 0, max: 5, default: 0 },
     ratingCount: { type: Number, min: 0, default: 0 },
+    // ---- Costo y precio (lib/pricing.js). Internos: nunca en /public. ----
+    // Costo real por pieza (compra + gastos del viaje prorrateados). Lo
+    // actualiza modules/storeAccounting.js al recibir una compra, o se captura
+    // a mano. `previousCost` = el anterior, para avisar si subió.
+    cost: { type: Number, min: 0, default: null },
+    previousCost: { type: Number, min: 0, default: null },
+    costUpdatedAt: { type: Date, default: null },
+    // % de ganancia sobre costo propio; null = el de la categoría o el general.
+    targetMargin: { type: Number, min: 0, max: 1000, default: null },
+    referencePrices: { type: [referencePriceSchema], default: [] },
+    // Recargo de envío por pieza para productos que no dejan utilidad con el
+    // envío normal (lib/shipping.js). 0 = sin recargo. Sí es público: el
+    // storefront lo necesita para calcular el envío.
+    shippingSurcharge: { type: Number, min: 0, max: 100000, default: 0 },
   },
   { timestamps: true }
 );
@@ -114,6 +146,50 @@ const validatePayload = (sendError) => (req, res, next) => {
   // Las calificaciones las calcula modules/reviews.js.
   delete payload.ratingAvg;
   delete payload.ratingCount;
+  // Los pone el servidor al cambiar el costo.
+  delete payload.previousCost;
+  delete payload.costUpdatedAt;
+
+  if (payload.cost !== undefined) {
+    if (payload.cost === null || payload.cost === "") {
+      req.body.cost = null;
+    } else {
+      const cost = asFiniteNumber(payload.cost);
+      if (cost === null || cost < 0) return sendError(res, 400, "VALIDATION_ERROR", "cost debe ser un número >= 0.");
+      req.body.cost = Math.round(cost * 100) / 100;
+    }
+  }
+  const margin = parseMargin(payload.targetMargin, "targetMargin");
+  if (margin.error) return sendError(res, 400, "VALIDATION_ERROR", margin.error);
+  if (!margin.skip) req.body.targetMargin = margin.value;
+  if (payload.shippingSurcharge !== undefined) {
+    const surcharge = payload.shippingSurcharge === null || payload.shippingSurcharge === "" ? 0 : asFiniteNumber(payload.shippingSurcharge);
+    if (surcharge === null || surcharge < 0 || surcharge > 100000) {
+      return sendError(res, 400, "VALIDATION_ERROR", "shippingSurcharge debe ser un monto entre 0 y 100,000.");
+    }
+    req.body.shippingSurcharge = Math.round(surcharge * 100) / 100;
+  }
+  if (payload.referencePrices !== undefined) {
+    if (!Array.isArray(payload.referencePrices)) return sendError(res, 400, "VALIDATION_ERROR", "referencePrices debe ser un arreglo.");
+    const refs = [];
+    for (const [index, item] of payload.referencePrices.entries()) {
+      const source = asTrimmedString(item?.source);
+      const rawPrice = item?.price;
+      if (!source && (rawPrice === undefined || rawPrice === null || rawPrice === "")) continue; // fila vacía
+      const price = asFiniteNumber(rawPrice);
+      if (!source || price === null || price < 0) {
+        return sendError(res, 400, "VALIDATION_ERROR", `referencePrices[${index}] necesita dónde (source) y un precio >= 0.`);
+      }
+      const url = asTrimmedString(item?.url);
+      if (source.length > 60 || url.length > 500) return sendError(res, 400, "VALIDATION_ERROR", `referencePrices[${index}] es demasiado largo.`);
+      if (url && !/^https?:\/\//i.test(url)) return sendError(res, 400, "VALIDATION_ERROR", `referencePrices[${index}].url debe empezar con http:// o https://.`);
+      const checkedAt = item?.checkedAt ? new Date(item.checkedAt) : new Date();
+      if (Number.isNaN(+checkedAt)) return sendError(res, 400, "VALIDATION_ERROR", `referencePrices[${index}].checkedAt no es una fecha válida.`);
+      refs.push({ source, price: Math.round(price * 100) / 100, url, checkedAt });
+    }
+    if (refs.length > MAX_REFERENCE_PRICES) return sendError(res, 400, "VALIDATION_ERROR", `referencePrices admite máximo ${MAX_REFERENCE_PRICES} elementos.`);
+    req.body.referencePrices = refs;
+  }
 
   if (isCreate || payload.name !== undefined) {
     const name = asTrimmedString(payload.name);
@@ -393,6 +469,7 @@ function registerRoutes(app, ctx) {
       if (variantsError) return sendError(res, 400, "VALIDATION_ERROR", variantsError);
 
       const product = new Product(req.body);
+      if (product.cost !== null && product.cost !== undefined) product.costUpdatedAt = new Date();
       await product.save();
       return res.status(201).json({ message: "Producto creado.", product: sanitizeDoc(product) });
     } catch (error) {
@@ -427,9 +504,29 @@ function registerRoutes(app, ctx) {
           if (inventoryError) return sendError(res, 409, "VARIANT_HAS_INVENTORY", inventoryError);
         }
 
+        // Costo capturado a mano: el anterior queda como previousCost (igual
+        // que al recibir una compra). En variantes, el payload trae la lista
+        // completa: previousCost se conserva o se recorre por _id.
+        if (req.body.cost !== undefined && req.body.cost !== req.product.cost) {
+          req.product.previousCost = req.product.cost ?? null;
+          req.product.costUpdatedAt = new Date();
+        }
+        if (req.body.variants !== undefined) {
+          const storedById = new Map(req.product.variants.map((v) => [String(v._id), v]));
+          req.body.variants = req.body.variants.map((v) => {
+            const stored = v._id ? storedById.get(String(v._id)) : null;
+            if (!stored) return v;
+            // Un formulario que no manda `cost` no lo borra.
+            if (v.cost === undefined) return { ...v, cost: stored.cost, previousCost: stored.previousCost };
+            const changed = v.cost !== stored.cost;
+            return { ...v, previousCost: changed ? stored.cost : stored.previousCost };
+          });
+        }
+
         const allowedFields = [
           "name", "sku", "description", "price", "compareAtPrice", "category", "images", "attributes",
           "options", "variants", "featured", "sortOrder", "isActive",
+          "cost", "targetMargin", "referencePrices", "shippingSurcharge",
         ];
         for (const key of allowedFields) {
           if (req.body[key] !== undefined) req.product[key] = req.body[key];
@@ -477,4 +574,5 @@ module.exports = {
   name: "products",
   registerRoutes,
   models: { Product: productSchema },
+  PRIVATE_PRODUCT_FIELDS,
 };

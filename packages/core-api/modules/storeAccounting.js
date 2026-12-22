@@ -19,6 +19,14 @@
 //     · abonos de mayoreo (modules/wholesale.js), si `wholesale` está contratado.
 //   Cada fuente se omite si su módulo no está montado o contratado.
 // Fechas en la zona horaria de la agenda (lib/reportQueries.js#timezoneOf).
+//
+// Costo real (lib/pricing.js): una compra puede traer gastos del viaje
+// (`tripExpenses`: gasolina, casetas…) que se reparten por valor entre los
+// renglones con producto → `landedUnitCost` por renglón. El total de la
+// compra (y su gasto al pagarla) incluye esos gastos. Al recibirla, el costo
+// real pasa a Product.cost (o a la variante); GET /purchases/:id/pricing
+// arma el precio sugerido con el % de ganancia y POST …/apply-prices lo
+// aplica a los productos elegidos (también exige el permiso de Productos).
 const express = require("express");
 const mongoose = require("mongoose");
 const {
@@ -35,6 +43,10 @@ const { parseMxPhone } = require("../lib/phone");
 const { adjustStock } = require("../lib/stockMovements");
 const { MAX_LINES, round2, loadProducts, resolveProductLine, parseQuantity, parseMoney } = require("../lib/lineItems");
 const { PAID_STATUSES, DAY, localMidnight, localDate, periodKey, timezoneOf, toCsv } = require("../lib/reportQueries");
+const { computeLandedCosts, resolveTargetMargin, suggestPrice, markupPercent } = require("../lib/pricing");
+const { hasVariants, findVariant, variantPricing } = require("../lib/variants");
+
+const MAX_TRIP_EXPENSES = 20;
 
 const PAYMENT_METHODS = ["cash", "transfer", "card", "other"];
 const TX_SOURCES = ["manual", "opening_balance", "purchase"];
@@ -93,6 +105,18 @@ const purchaseItemSchema = new mongoose.Schema(
     quantity: { type: Number, required: true, min: 0.001 },
     unitCost: { type: Number, required: true, min: 0 },
     subtotal: { type: Number, required: true, min: 0 },
+    // Gastos del viaje asignados al renglón (pesos) y costo real por pieza
+    // (lib/pricing.js#computeLandedCosts). null en insumos sin producto.
+    expenseShare: { type: Number, min: 0, default: 0 },
+    landedUnitCost: { type: Number, min: 0, default: null },
+  },
+  { _id: false }
+);
+
+const tripExpenseSchema = new mongoose.Schema(
+  {
+    concept: { type: String, required: true, trim: true, maxlength: 80 },
+    amount: { type: Number, required: true, min: 0 },
   },
   { _id: false }
 );
@@ -107,6 +131,11 @@ const purchaseSchema = new mongoose.Schema(
     reference: { type: String, trim: true, maxlength: 80, default: "" },
     category: { type: String, trim: true, maxlength: 80, default: DEFAULT_PURCHASE_CATEGORY },
     items: { type: [purchaseItemSchema], default: [] },
+    tripExpenses: { type: [tripExpenseSchema], default: [] },
+    // total = itemsSubtotal + expensesTotal. Compras de antes de los gastos
+    // del viaje no traen los dos primeros (total = solo renglones).
+    itemsSubtotal: { type: Number, min: 0, default: null },
+    expensesTotal: { type: Number, min: 0, default: 0 },
     total: { type: Number, min: 0, default: 0 },
     status: { type: String, enum: PURCHASE_STATUSES, default: "draft" },
     receivedAt: { type: Date, default: null },
@@ -586,6 +615,31 @@ function registerRoutes(app, ctx) {
 
   // Renglones → { items, total } o { error }. Con producto, la descripción
   // por defecto es el nombre (y variante) del catálogo.
+  // Gastos del viaje → { value } o { error }. Filas vacías se descartan.
+  const parseTripExpenses = (raw) => {
+    if (raw === undefined || raw === null) return { value: [] };
+    if (!Array.isArray(raw)) return { error: "Los gastos del viaje deben ser una lista." };
+    const out = [];
+    for (const [index, row] of raw.entries()) {
+      const concept = asTrimmedString(row?.concept);
+      const empty = row?.amount === undefined || row?.amount === null || row?.amount === "";
+      if (!concept && empty) continue;
+      if (!concept) return { error: `El gasto ${index + 1} necesita un concepto (gasolina, casetas…).` };
+      if (concept.length > 80) return { error: `El concepto del gasto ${index + 1} admite hasta 80 caracteres.` };
+      const amount = parseMoney(row?.amount, `El monto del gasto ${index + 1}`);
+      if (amount.error) return amount;
+      out.push({ concept, amount: amount.value });
+    }
+    if (out.length > MAX_TRIP_EXPENSES) return { error: `La compra admite hasta ${MAX_TRIP_EXPENSES} gastos del viaje.` };
+    return { value: out };
+  };
+
+  // Renglones + gastos ya validados → campos de la compra con el costo real.
+  const withLandedCosts = (items, tripExpenses) => {
+    const landed = computeLandedCosts(items, tripExpenses);
+    return { items: landed.items, tripExpenses, itemsSubtotal: landed.itemsSubtotal, expensesTotal: landed.expensesTotal, total: landed.total };
+  };
+
   const buildPurchaseLines = async (rawItems) => {
     if (!Array.isArray(rawItems) || rawItems.length === 0) return { error: "La compra necesita al menos un renglón." };
     if (rawItems.length > MAX_LINES) return { error: `La compra admite hasta ${MAX_LINES} renglones.` };
@@ -640,6 +694,151 @@ function registerRoutes(app, ctx) {
   const stockLines = (purchase, sign) =>
     purchase.items.filter((i) => i.product).map((i) => ({ product: i.product, variant: i.variant, delta: sign * i.quantity }));
 
+  // ---- costo real y precio sugerido (lib/pricing.js) ----
+
+  // Costo real por producto/variante de la compra: promedio ponderado por
+  // cantidad si el mismo producto viene en varios renglones. Compras viejas
+  // sin landedUnitCost usan el costo unitario.
+  const landedCostsByKey = (purchase) => {
+    const acc = new Map();
+    for (const item of purchase.items) {
+      if (!item.product) continue;
+      const unit = item.landedUnitCost ?? item.unitCost;
+      const key = `${item.product}:${item.variant || ""}`;
+      const row = acc.get(key) || { product: item.product, variant: item.variant || null, quantity: 0, amount: 0 };
+      row.quantity += item.quantity;
+      row.amount += unit * item.quantity;
+      acc.set(key, row);
+    }
+    return [...acc.values()].map((r) => ({ ...r, cost: round2(r.amount / r.quantity) }));
+  };
+
+  // Al recibir: el costo real pasa al producto (o variante); el anterior
+  // queda en previousCost para avisar si subió. Devuelve cuántos cambió.
+  const updateProductCosts = async (purchase, at) => {
+    const Product = mongooseConnection.models.Product;
+    if (!Product) return 0;
+    const rows = landedCostsByKey(purchase);
+    let updated = 0;
+    for (const row of rows) {
+      const product = await Product.findById(row.product).select("cost variants").lean();
+      if (!product) continue;
+      if (row.variant) {
+        const variant = (product.variants || []).find((v) => String(v._id) === String(row.variant));
+        if (!variant) continue;
+        await Product.updateOne(
+          { _id: product._id, "variants._id": variant._id },
+          { $set: { "variants.$.cost": row.cost, "variants.$.previousCost": variant.cost ?? null, costUpdatedAt: at } }
+        );
+      } else {
+        await Product.updateOne({ _id: product._id }, { $set: { cost: row.cost, previousCost: product.cost ?? null, costUpdatedAt: at } });
+      }
+      updated += 1;
+    }
+    return updated;
+  };
+
+  const pricingSettings = async () => {
+    const StoreConfig = mongooseConnection.models.StoreConfig;
+    const config = StoreConfig ? await StoreConfig.findOne({ singletonKey: "default" }).select("pricing").lean() : null;
+    return { defaultMargin: config?.pricing?.defaultMargin ?? null, rounding: config?.pricing?.rounding || "none" };
+  };
+
+  router.get("/purchases/:id/pricing", validateObjectIdParam("id"), loadPurchase, async (req, res) => {
+    try {
+      const Product = mongooseConnection.models.Product;
+      const Category = mongooseConnection.models.Category;
+      const settings = await pricingSettings();
+      const rows = landedCostsByKey(req.purchase);
+      const products = Product ? await Product.find({ _id: { $in: rows.map((r) => r.product) } }).select("name sku price compareAtPrice cost previousCost targetMargin category options variants referencePrices isActive").lean() : [];
+      const productsById = new Map(products.map((p) => [String(p._id), p]));
+      const categoryIds = [...new Set(products.map((p) => p.category).filter(Boolean).map(String))];
+      const categories = Category && categoryIds.length ? await Category.find({ _id: { $in: categoryIds } }).select("name targetMargin").lean() : [];
+      const categoriesById = new Map(categories.map((c) => [String(c._id), c]));
+
+      const lines = rows.map((row) => {
+        const product = productsById.get(String(row.product));
+        if (!product) return { product: row.product, variant: row.variant, missing: true, landedUnitCost: row.cost, quantity: row.quantity };
+        const variant = row.variant ? findVariant(product, row.variant) : null;
+        const category = product.category ? categoriesById.get(String(product.category)) : null;
+        const margin = resolveTargetMargin(product.targetMargin, category?.targetMargin, settings.defaultMargin);
+        const marginSource = product.targetMargin != null ? "product" : category?.targetMargin != null ? "category" : settings.defaultMargin != null ? "store" : null;
+        const currentPrice = variantPricing(product, variant).price ?? null;
+        const suggestedPrice = suggestPrice(row.cost, margin, settings.rounding);
+        const purchaseItem = req.purchase.items.find((i) => String(i.product) === String(row.product) && String(i.variant || "") === String(row.variant || ""));
+        return {
+          product: product._id,
+          variant: variant?._id || null,
+          name: product.name,
+          description: purchaseItem?.description || product.name,
+          sku: variant?.sku || product.sku,
+          quantity: row.quantity,
+          unitCost: purchaseItem?.unitCost ?? null,
+          landedUnitCost: row.cost,
+          // Costo con el que se comparó: el anterior a esta compra si ya se
+          // recibió (Product.cost ya es este), si no el que tiene hoy.
+          previousCost: req.purchase.status === "received" ? (variant ? variant.previousCost : product.previousCost) ?? null : (variant ? variant.cost : product.cost) ?? null,
+          currentPrice,
+          currentMarkup: markupPercent(currentPrice, row.cost),
+          targetMargin: margin,
+          marginSource,
+          categoryName: category?.name || "",
+          suggestedPrice,
+          suggestedMarkup: markupPercent(suggestedPrice, row.cost),
+          referencePrices: product.referencePrices || [],
+          isActive: product.isActive !== false,
+        };
+      });
+      return res.status(200).json({ purchase: { _id: req.purchase._id, folio: req.purchase.folio, status: req.purchase.status, itemsSubtotal: req.purchase.itemsSubtotal ?? req.purchase.total, expensesTotal: req.purchase.expensesTotal || 0, total: req.purchase.total }, settings, lines });
+    } catch (error) {
+      return sendError(res, 500, "INTERNAL_SERVER_ERROR", "Error al calcular los precios de la compra.");
+    }
+  });
+
+  // Aplica precios de venta elegidos por el staff (normalmente los sugeridos
+  // de GET …/pricing). Nada cambia solo: solo los renglones enviados. Cambiar
+  // precios del catálogo también exige el permiso de Productos.
+  const canWriteProducts = createModuleAuthorizer({ mongooseConnection, sendError }).authorizeModule("products");
+  router.post("/purchases/:id/apply-prices", validateObjectIdParam("id"), canWriteProducts, loadPurchase, async (req, res) => {
+    try {
+      const Product = mongooseConnection.models.Product;
+      if (!Product) return sendError(res, 409, "PRODUCTS_NOT_AVAILABLE", "El catálogo de productos no está disponible.");
+      const raw = req.body?.prices;
+      if (!Array.isArray(raw) || raw.length === 0) return sendError(res, 400, "VALIDATION_ERROR", "Elige al menos un precio para aplicar.");
+      if (raw.length > MAX_LINES) return sendError(res, 400, "VALIDATION_ERROR", `Se pueden aplicar hasta ${MAX_LINES} precios a la vez.`);
+      const inPurchase = new Set(req.purchase.items.filter((i) => i.product).map((i) => `${i.product}:${i.variant || ""}`));
+      const changes = [];
+      for (const [index, row] of raw.entries()) {
+        if (!isValidObjectId(row?.product)) return sendError(res, 400, "VALIDATION_ERROR", `El renglón ${index + 1} necesita un producto válido.`);
+        const variantId = row.variant ? String(row.variant) : "";
+        if (variantId && !isValidObjectId(variantId)) return sendError(res, 400, "VALIDATION_ERROR", `La variante del renglón ${index + 1} no es válida.`);
+        if (!inPurchase.has(`${row.product}:${variantId}`)) return sendError(res, 400, "VALIDATION_ERROR", `El producto del renglón ${index + 1} no viene en esta compra.`);
+        const price = parseMoney(row.price, `El precio del renglón ${index + 1}`);
+        if (price.error) return sendError(res, 400, "VALIDATION_ERROR", price.error);
+        if (!(price.value > 0)) return sendError(res, 400, "VALIDATION_ERROR", `El precio del renglón ${index + 1} debe ser mayor a 0.`);
+        changes.push({ product: String(row.product), variant: variantId || null, price: price.value });
+      }
+      const products = await Product.find({ _id: { $in: changes.map((c) => c.product) } }).select("name options variants").lean();
+      const byId = new Map(products.map((p) => [String(p._id), p]));
+      for (const [index, change] of changes.entries()) {
+        const product = byId.get(change.product);
+        if (!product) return sendError(res, 400, "VALIDATION_ERROR", `El producto del renglón ${index + 1} ya no existe.`);
+        if (change.variant && !findVariant(product, change.variant)) return sendError(res, 400, "VALIDATION_ERROR", `La variante del renglón ${index + 1} ya no existe en "${product.name}".`);
+        if (!change.variant && hasVariants(product)) return sendError(res, 400, "VALIDATION_ERROR", `"${product.name}" tiene variantes: el precio va por variante.`);
+      }
+      for (const change of changes) {
+        if (change.variant) {
+          await Product.updateOne({ _id: change.product, "variants._id": change.variant }, { $set: { "variants.$.price": change.price } });
+        } else {
+          await Product.updateOne({ _id: change.product }, { $set: { price: change.price } });
+        }
+      }
+      return res.status(200).json({ message: `${changes.length === 1 ? "Precio actualizado" : `${changes.length} precios actualizados`}.`, updated: changes.length });
+    } catch (error) {
+      return sendError(res, 500, "INTERNAL_SERVER_ERROR", "Error al aplicar los precios.");
+    }
+  });
+
   router.get("/purchases", async (req, res) => {
     try {
       const filter = {};
@@ -684,7 +883,9 @@ function registerRoutes(app, ctx) {
       if (header.error) return sendError(res, 400, "VALIDATION_ERROR", header.error);
       const lines = await buildPurchaseLines(p.items);
       if (lines.error) return sendError(res, 400, "VALIDATION_ERROR", lines.error);
-      const purchase = await createWithFolio(Purchase, "folio", { ...header.value, ...lines, createdBy: req.user?.id || null });
+      const expenses = parseTripExpenses(p.tripExpenses);
+      if (expenses.error) return sendError(res, 400, "VALIDATION_ERROR", expenses.error);
+      const purchase = await createWithFolio(Purchase, "folio", { ...header.value, ...withLandedCosts(lines.items, expenses.value), createdBy: req.user?.id || null });
       return res.status(201).json({ message: "Compra registrada.", purchase: sanitizeDoc(purchase) });
     } catch (error) {
       return handleMongooseError(sendError, res, error, "Error al registrar la compra.");
@@ -704,15 +905,29 @@ function registerRoutes(app, ctx) {
       if (req.purchase.status === "cancelled") return sendError(res, 409, "PURCHASE_CANCELLED", "La compra está cancelada.");
       const header = await parsePurchaseHeader(p, req.purchase);
       if (header.error) return sendError(res, 400, "VALIDATION_ERROR", header.error);
-      if (p.items !== undefined || header.value.supplier) {
+      if (p.items !== undefined || p.tripExpenses !== undefined || header.value.supplier) {
         if (req.purchase.status !== "draft" || req.purchase.paidAt) {
-          return sendError(res, 409, "PURCHASE_NOT_EDITABLE", "Proveedor y renglones solo se cambian en una compra en borrador y sin pagar.");
+          return sendError(res, 409, "PURCHASE_NOT_EDITABLE", "Proveedor, renglones y gastos del viaje solo se cambian en una compra en borrador y sin pagar.");
         }
       }
-      if (p.items !== undefined) {
-        const lines = await buildPurchaseLines(p.items);
-        if (lines.error) return sendError(res, 400, "VALIDATION_ERROR", lines.error);
-        req.purchase.set(lines);
+      if (p.items !== undefined || p.tripExpenses !== undefined) {
+        let items;
+        if (p.items !== undefined) {
+          const lines = await buildPurchaseLines(p.items);
+          if (lines.error) return sendError(res, 400, "VALIDATION_ERROR", lines.error);
+          items = lines.items;
+        } else {
+          items = req.purchase.items.map((i) => i.toObject());
+        }
+        let tripExpenses;
+        if (p.tripExpenses !== undefined) {
+          const expenses = parseTripExpenses(p.tripExpenses);
+          if (expenses.error) return sendError(res, 400, "VALIDATION_ERROR", expenses.error);
+          tripExpenses = expenses.value;
+        } else {
+          tripExpenses = req.purchase.tripExpenses.map((e) => e.toObject());
+        }
+        req.purchase.set(withLandedCosts(items, tripExpenses));
       }
       req.purchase.set(header.value);
       await req.purchase.save();
@@ -739,7 +954,8 @@ function registerRoutes(app, ctx) {
       const purchase = await Purchase.findOneAndUpdate({ _id: req.purchase._id, status: "draft" }, { $set: { status: "received", receivedAt } }, { returnDocument: "after" });
       if (!purchase) return sendError(res, 409, "PURCHASE_NOT_DRAFT", "La compra ya fue recibida o cancelada.");
       await adjustStock(mongooseConnection, stockLines(purchase, 1), { reason: "purchase", refKind: "Purchase", refId: purchase._id, refLabel: `Compra #${purchase.folio}`, by: req.user?.id || null }, { createIfMissing: true });
-      return res.status(200).json({ message: "Compra recibida: inventario actualizado.", purchase: sanitizeDoc(purchase) });
+      const costsUpdated = await updateProductCosts(purchase, receivedAt);
+      return res.status(200).json({ message: "Compra recibida: inventario y costos actualizados.", purchase: sanitizeDoc(purchase), costsUpdated });
     } catch (error) {
       return sendError(res, 500, "INTERNAL_SERVER_ERROR", "Error al recibir la compra.");
     }
