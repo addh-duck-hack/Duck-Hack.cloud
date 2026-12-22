@@ -3,9 +3,11 @@ import axios from "axios";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiUrl, authHeaders, jsonHeaders, errorMessage, formatMxn, formatDate, todayInput, Badge, PURCHASE_STATUS, PAYMENT_METHOD_LABELS } from "../utils/storeFinance";
 import Alert from "./Alert";
+import PurchasePricingReview from "./PurchasePricingReview";
 
-// Compra a proveedor: recibir (sube inventario), pagar / quitar pago (su
-// gasto en Contabilidad), cancelar.
+// Compra a proveedor: recibir (sube inventario y actualiza el costo real de
+// los productos), pagar / quitar pago (su gasto en Contabilidad), cancelar, y
+// revisar/aplicar precios de venta (PurchasePricingReview.jsx).
 const PurchaseDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -15,6 +17,7 @@ const PurchaseDetail = () => {
   const [busy, setBusy] = useState(false);
   const [receivedAt, setReceivedAt] = useState(todayInput());
   const [pay, setPay] = useState({ paidAt: todayInput(), paymentMethod: "transfer" });
+  const [reloadKey, setReloadKey] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -36,6 +39,7 @@ const PurchaseDetail = () => {
     try {
       await request();
       await load();
+      setReloadKey((k) => k + 1);
       setMessage(success);
     } catch (err) {
       setError(errorMessage(err, "No fue posible completar la acción."));
@@ -56,6 +60,8 @@ const PurchaseDetail = () => {
 
   if (!purchase) return <section>{error ? <Alert type="error">{error}</Alert> : <p>Cargando...</p>}</section>;
   const isActive = purchase.status !== "cancelled";
+  const hasExpenses = (purchase.tripExpenses || []).length > 0;
+  const colSpan = hasExpenses ? 5 : 4;
 
   return (
     <section style={{ maxWidth: 1200 }}>
@@ -111,6 +117,7 @@ const PurchaseDetail = () => {
             <th>Inventario</th>
             <th>Cantidad</th>
             <th>Costo</th>
+            {hasExpenses ? <th>Costo real</th> : null}
             <th>Subtotal</th>
           </tr>
         </thead>
@@ -121,11 +128,30 @@ const PurchaseDetail = () => {
               <td>{item.product ? "Sí" : "Insumo"}</td>
               <td>{item.quantity}</td>
               <td>{formatMxn(item.unitCost)}</td>
+              {hasExpenses ? <td>{item.landedUnitCost !== null && item.landedUnitCost !== undefined ? formatMxn(item.landedUnitCost) : "—"}</td> : null}
               <td>{formatMxn(item.subtotal)}</td>
             </tr>
           ))}
+          {hasExpenses ? (
+            <>
+              <tr>
+                <td colSpan={colSpan} style={{ textAlign: "right" }}>
+                  Productos
+                </td>
+                <td>{formatMxn(purchase.itemsSubtotal)}</td>
+              </tr>
+              {purchase.tripExpenses.map((expense, i) => (
+                <tr key={`e${i}`}>
+                  <td colSpan={colSpan} style={{ textAlign: "right" }}>
+                    {expense.concept} (gasto del viaje)
+                  </td>
+                  <td>{formatMxn(expense.amount)}</td>
+                </tr>
+              ))}
+            </>
+          ) : null}
           <tr>
-            <td colSpan={4} style={{ textAlign: "right" }}>
+            <td colSpan={colSpan} style={{ textAlign: "right" }}>
               <strong>Total</strong>
             </td>
             <td>
@@ -148,7 +174,7 @@ const PurchaseDetail = () => {
                 type="button"
                 style={{ width: "auto" }}
                 disabled={busy}
-                onClick={() => run(() => axios.post(apiUrl(`/api/store-accounting/purchases/${id}/receive`), { receivedAt }, { headers: jsonHeaders() }), "Compra recibida: inventario actualizado.")}
+                onClick={() => run(() => axios.post(apiUrl(`/api/store-accounting/purchases/${id}/receive`), { receivedAt }, { headers: jsonHeaders() }), "Compra recibida: inventario y costos actualizados.")}
               >
                 Marcar como recibida
               </button>
@@ -197,6 +223,8 @@ const PurchaseDetail = () => {
           </div>
         ) : null}
       </div>
+
+      {isActive && purchase.items.some((i) => i.product) ? <PurchasePricingReview purchaseId={id} reloadKey={reloadKey} /> : null}
     </section>
   );
 };

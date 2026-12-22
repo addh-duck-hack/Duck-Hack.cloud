@@ -24,6 +24,7 @@ const {
   isValidObjectId,
   getOrCreateModel,
 } = require("../lib/moduleHelpers");
+const { parseMargin } = require("../lib/pricing");
 const { createModuleAuthorizer } = require("../lib/permissions");
 
 const CATEGORY_KINDS = ["product", "service"];
@@ -49,6 +50,10 @@ const categorySchema = new mongoose.Schema(
     featured: { type: Boolean, default: false },
     sortOrder: { type: Number, default: 0, min: 0 },
     isActive: { type: Boolean, default: true },
+    // % de ganancia sobre costo para los productos de la categoría que no
+    // tienen uno propio (lib/pricing.js). null = el general de la tienda.
+    // Interno: no sale en toPublic.
+    targetMargin: { type: Number, min: 0, max: 1000, default: null },
   },
   { timestamps: true }
 );
@@ -97,6 +102,9 @@ const validatePayload = (sendError) => (req, res, next) => {
     if (sortOrder === null || sortOrder < 0) return sendError(res, 400, "VALIDATION_ERROR", "sortOrder debe ser un número >= 0.");
     req.body.sortOrder = Math.floor(sortOrder);
   }
+  const margin = parseMargin(payload.targetMargin, "targetMargin");
+  if (margin.error) return sendError(res, 400, "VALIDATION_ERROR", margin.error);
+  if (!margin.skip) req.body.targetMargin = margin.value;
 
   return next();
 };
@@ -231,7 +239,7 @@ function registerRoutes(app, ctx) {
     validatePayload(sendError),
     async (req, res) => {
       try {
-        const allowedFields = ["name", "slug", "description", "image", "featured", "sortOrder", "isActive"];
+        const allowedFields = ["name", "slug", "description", "image", "featured", "sortOrder", "isActive", "targetMargin"];
         for (const key of allowedFields) {
           if (req.body[key] !== undefined) req.category[key] = req.body[key];
         }

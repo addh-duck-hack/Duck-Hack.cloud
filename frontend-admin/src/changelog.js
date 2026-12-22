@@ -11,6 +11,14 @@
 // `kind`: "new" (función nueva) | "improvement" | "fix".
 const CHANGELOG = [
   {
+    id: "2026-12-22-costo-real-precio-sugerido",
+    date: "2026-12-22",
+    kind: "new",
+    modules: ["storeAccounting"],
+    title: "Costo real por pieza y precio sugerido",
+    body: "En tus compras a proveedor ahora puedes anotar los gastos del viaje (gasolina, casetas…). Se reparten entre los productos según lo que cuesta cada uno y te muestran el costo real de cada pieza. Al recibir la compra, ese costo se guarda en el producto y en \"Revisar precios\" ves el precio sugerido con tu % de ganancia (configúralo en Ventas y pagos, por categoría o por producto). Tú eliges qué precios aplicar.",
+  },
+  {
     id: "2026-12-17-actualizaciones-seguridad",
     date: "2026-12-17",
     kind: "improvement",

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { ROUNDING_LABELS } from "../utils/pricing";
 import axios from "axios";
 import { getApiBaseUrl } from "../utils/apiBaseUrl";
 import { MEXICAN_BANKS } from "../utils/mexicanBanks";
@@ -144,6 +145,8 @@ const initialShipping = { enabled: false, cost: "", freeFrom: "" };
 
 const StoreConfigPayments = () => {
   const [maxUnitsPerProduct, setMaxUnitsPerProduct] = useState("");
+  // Precio sugerido (packages/core-api/lib/pricing.js): % general y redondeo.
+  const [pricing, setPricing] = useState({ defaultMargin: "", rounding: "none" });
   const [homeDeliveryEnabled, setHomeDeliveryEnabled] = useState(true);
   const [shipping, setShipping] = useState(initialShipping);
   const [pickupPoints, setPickupPoints] = useState([]);
@@ -162,6 +165,10 @@ const StoreConfigPayments = () => {
   const applyConfig = (data) => {
     // null/0 = sin límite; se muestra vacío para que se lea así.
     setMaxUnitsPerProduct(data?.maxUnitsPerProduct ? String(data.maxUnitsPerProduct) : "");
+    setPricing({
+      defaultMargin: data?.pricing?.defaultMargin === null || data?.pricing?.defaultMargin === undefined ? "" : String(data.pricing.defaultMargin),
+      rounding: data?.pricing?.rounding || "none",
+    });
     setHomeDeliveryEnabled(data?.homeDeliveryEnabled !== false);
     setLowStockAlerts(data?.lowStockAlerts !== false);
     setCustomerProofUpload(Boolean(data?.customerProofUpload));
@@ -222,6 +229,7 @@ const StoreConfigPayments = () => {
         `${baseUrl}/api/store-config`,
         {
           maxUnitsPerProduct: maxUnitsPerProduct === "" ? null : Number(maxUnitsPerProduct),
+          pricing: { defaultMargin: pricing.defaultMargin === "" ? null : Number(pricing.defaultMargin), rounding: pricing.rounding },
           homeDeliveryEnabled,
           shipping: {
             enabled: shipping.enabled,
@@ -291,6 +299,37 @@ const StoreConfigPayments = () => {
             placeholder="Sin límite"
           />
         </label>
+
+        <h4 style={{ marginTop: "2rem" }}>Precio sugerido</h4>
+        <p>
+          Al recibir una compra, el sistema calcula el costo real de cada pieza (costo del proveedor + gasolina, casetas y otros gastos del viaje) y
+          sugiere el precio de venta con este % de ganancia sobre el costo. Cada categoría o producto puede tener su propio %. Nada se publica sin que lo
+          apliques en la compra.
+        </p>
+        <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+          <label style={{ maxWidth: 320 }}>
+            % de ganancia general
+            <input
+              type="number"
+              value={pricing.defaultMargin}
+              onChange={(e) => setPricing((p) => ({ ...p, defaultMargin: e.target.value }))}
+              min={0}
+              max={1000}
+              step="0.01"
+              placeholder="Sin configurar"
+            />
+          </label>
+          <label style={{ maxWidth: 360 }}>
+            Redondear el precio sugerido
+            <select value={pricing.rounding} onChange={(e) => setPricing((p) => ({ ...p, rounding: e.target.value }))}>
+              {Object.entries(ROUNDING_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
 
         <h4 style={{ marginTop: "2rem" }}>Envío a domicilio</h4>
         <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
