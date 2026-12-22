@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import axios from "axios";
 import { getApiBaseUrl } from "../utils/apiBaseUrl";
 import PhoneInput from "./PhoneInput";
@@ -25,23 +25,15 @@ const RegisterUser = ({ onBack }) => {
     setError("");
   };
 
-  // Validación en tiempo real para mostrar errores cuando las contraseñas no coinciden
-  useEffect(() => {
-    // Priorizar longitud mínima
-    if (userData.password && userData.password.length < 8) {
-      setError('La contraseña debe tener al menos 8 caracteres');
-      return;
-    }
-
-    // Si ambos campos están presentes y no coinciden, mostrar error
-    if (userData.confirmPassword && userData.password !== userData.confirmPassword) {
-      setError('Las contraseñas no coinciden');
-      return;
-    }
-
-    // Si todo está bien, limpiar el error
-    setError('');
-  }, [userData.password, userData.confirmPassword]);
+  // Validación en tiempo real: aviso en línea bajo los campos, NO el modal de
+  // <Alert> (antes se ponía en `error` y el modal se reabría con cada tecla,
+  // quitando el foco del campo). El modal queda para el envío y el servidor.
+  const passwordHint =
+    userData.password && userData.password.length < 8
+      ? "La contraseña debe tener al menos 8 caracteres"
+      : userData.confirmPassword && userData.password !== userData.confirmPassword
+        ? "Las contraseñas no coinciden"
+        : "";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -115,6 +107,11 @@ const RegisterUser = ({ onBack }) => {
           onChange={handleChange}
           required
         />
+        {passwordHint ? (
+          <div className="auth-error" role="status" aria-live="polite">
+            {passwordHint}
+          </div>
+        ) : null}
         <PhoneInput name="phone" placeholder="Teléfono (opcional, 10 dígitos)" aria-label="Teléfono (opcional)" value={userData.phone} onChange={handleChange} />
         {/* El rol se asigna por defecto en backend como 'customer' */}
         <button type="submit" disabled={userData.password !== userData.confirmPassword}>Registrar</button>

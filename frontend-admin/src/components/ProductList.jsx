@@ -3,8 +3,30 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { getApiBaseUrl } from "../utils/apiBaseUrl";
 import Alert from "./Alert";
+import { markupPercent, formatPercent, LOW_MARKUP } from "../utils/pricing";
 
 const formatMxn = (value) => Number(value || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+
+// Ganancia sobre costo (utils/pricing.js). Sin variantes: la del producto.
+// Con variantes: la menor de las que tienen costo. Rojo debajo de LOW_MARKUP;
+// "↑" si el último costo subió.
+const formatMarkup = (p) => {
+  const rows = p.variants?.length
+    ? p.variants.map((v) => ({ price: v.price ?? p.price, cost: v.cost, previous: v.previousCost }))
+    : [{ price: p.price, cost: p.cost, previous: p.previousCost }];
+  const withCost = rows.filter((r) => r.cost > 0);
+  if (withCost.length === 0) return <span style={{ opacity: 0.6 }}>Sin costo</span>;
+  const lowest = withCost.reduce((min, r) => (min === null || markupPercent(r.price, r.cost) < markupPercent(min.price, min.cost) ? r : min), null);
+  const markup = markupPercent(lowest.price, lowest.cost);
+  const costUp = withCost.some((r) => r.previous !== null && r.previous !== undefined && r.cost > r.previous);
+  return (
+    <span style={{ color: markup < LOW_MARKUP ? "var(--error-color, #c0392b)" : undefined }} title={costUp ? "El costo subió en la última compra: revisa el precio" : undefined}>
+      {p.variants?.length > 1 ? "desde " : ""}
+      {formatPercent(markup)}
+      {costUp ? " ↑" : ""}
+    </span>
+  );
+};
 
 // Con variantes: rango de precios efectivos (la variante sin precio usa el del producto).
 const formatPrice = (p) => {
@@ -73,6 +95,7 @@ const ProductList = () => {
             <th>SKU</th>
             <th>Categoría</th>
             <th>Precio</th>
+            <th title="Ganancia sobre el costo real (con gastos del viaje)">Ganancia</th>
             <th>Estado</th>
             <th>Acciones</th>
           </tr>
@@ -80,7 +103,7 @@ const ProductList = () => {
         <tbody>
           {!isLoading && products.length === 0 ? (
             <tr>
-              <td colSpan={7}>Sin productos registrados.</td>
+              <td colSpan={8}>Sin productos registrados.</td>
             </tr>
           ) : null}
           {products.map((p) => (
@@ -122,6 +145,7 @@ const ProductList = () => {
               <td>{p.sku}</td>
               <td>{p.category?.name || "—"}</td>
               <td>{formatPrice(p)}</td>
+              <td>{formatMarkup(p)}</td>
               <td>
                 <span className={`badge badge-${p.isActive === false ? "red" : "green"}`}>
                   {p.isActive === false ? "Inactivo" : "Activo"}

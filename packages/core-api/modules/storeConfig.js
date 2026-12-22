@@ -21,6 +21,7 @@ const {
   isValidObjectId,
   getOrCreateModel,
 } = require("../lib/moduleHelpers");
+const { ROUNDING_MODES, parseMargin } = require("../lib/pricing");
 const { parseMxPhone, normalizeMxPhone, toWhatsappPhone } = require("../lib/phone");
 const { PAYMENT_METHOD_TYPES, publicCheckoutOptions } = require("../lib/checkoutOptions");
 const { resolveLiveMetrics } = require("../lib/liveMetrics");
@@ -349,6 +350,17 @@ const shippingSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// Precios (lib/pricing.js): % de ganancia sobre costo por default (cuando ni
+// el producto ni su categoría traen uno) y cómo se redondea el precio
+// sugerido. Interno: no sale en /public.
+const pricingSchema = new mongoose.Schema(
+  {
+    defaultMargin: { type: Number, min: 0, max: 1000, default: null },
+    rounding: { type: String, enum: ROUNDING_MODES, default: "none" },
+  },
+  { _id: false }
+);
+
 // Avisos por correo del pedido después de creado (modules/orders.js,
 // lib/emailTemplates.js#orderStatusEmailTemplate). Todos encendidos por
 // default; la confirmación al hacer el pedido y el aviso de pedido nuevo a la
@@ -419,6 +431,7 @@ const storeConfigSchema = new mongoose.Schema(
     // lib/purchaseLimits.js). null o 0 = sin tope (solo limita el inventario).
     maxUnitsPerProduct: { type: Number, min: 0, max: 9999, default: null },
     shipping: { type: shippingSchema, default: () => ({}) },
+    pricing: { type: pricingSchema, default: () => ({}) },
     orderNotifications: { type: orderNotificationsSchema, default: () => ({}) },
     // Correo a la tienda cuando un producto llega a su mínimo o se agota
     // (modules/inventory.js#notifyStockAlerts).
@@ -1139,6 +1152,20 @@ const validateStoreConfigPayload = (sendError) => (req, res, next) => {
     req.body.shipping = { enabled, cost: cost.value, freeFrom: freeFrom.value };
   }
 
+  if (payload.pricing !== undefined) {
+    const pricing = payload.pricing;
+    if (typeof pricing !== "object" || pricing === null || Array.isArray(pricing)) {
+      return sendError(res, 400, "VALIDATION_ERROR", "pricing debe ser un objeto.");
+    }
+    const margin = parseMargin(pricing.defaultMargin ?? null, "pricing.defaultMargin");
+    if (margin.error) return sendError(res, 400, "VALIDATION_ERROR", margin.error);
+    const rounding = pricing.rounding === undefined || pricing.rounding === "" ? "none" : String(pricing.rounding);
+    if (!ROUNDING_MODES.includes(rounding)) {
+      return sendError(res, 400, "VALIDATION_ERROR", `pricing.rounding debe ser uno de: ${ROUNDING_MODES.join(", ")}.`);
+    }
+    req.body.pricing = { defaultMargin: margin.value, rounding };
+  }
+
   // Cuenta SPEI de antes de que SPEI fuera un método de pago: se sigue
   // aceptando y es el respaldo de los métodos SPEI sin CLABE propia.
   if (payload.speiPayment !== undefined) {
@@ -1212,6 +1239,7 @@ function registerRoutes(app, ctx) {
       // Configuración interna de correos, no le sirve al storefront.
       delete config.orderNotifications;
       delete config.lowStockAlerts;
+      delete config.pricing;
       // Entrega y pago: solo lo activo (y los métodos por default si la
       // tienda no ha configurado ninguno), con la forma que usa el checkout.
       Object.assign(config, publicCheckoutOptions(config));
@@ -1237,7 +1265,7 @@ function registerRoutes(app, ctx) {
     try {
       const allowedFields = [
         "storeName", "storeSlug", "contactEmail", "contactPhone", "logoUrl", "theme", "homeBlocks",
-        "isActive", "socialLinks", "legalIdentity", "speiPayment", "maxUnitsPerProduct", "shipping", "orderNotifications", "lowStockAlerts", "customerProofUpload", "homeDeliveryEnabled", "pickupPoints",
+        "isActive", "socialLinks", "legalIdentity", "speiPayment", "maxUnitsPerProduct", "shipping", "pricing", "orderNotifications", "lowStockAlerts", "customerProofUpload", "homeDeliveryEnabled", "pickupPoints",
         "paymentMethods", "heroSlides", "metrics", "commands", "services",
         "pricingPlans", "commonPlanChecks", "faqs", "teamMembers", "testimonials",
         "businessHours", "holidays", "location", "whatsappButton", ...LEGAL_TEXT_FIELDS,

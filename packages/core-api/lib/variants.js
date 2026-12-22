@@ -94,12 +94,16 @@ const normalizeVariants = (raw, isValidObjectId) => {
     if (price.error) return { error: `variants[${index}].price debe ser un número >= 0.` };
     const compareAtPrice = asOptionalPrice(item?.compareAtPrice);
     if (compareAtPrice.error) return { error: `variants[${index}].compareAtPrice debe ser un número >= 0.` };
+    // Costo real (lib/pricing.js): interno, nunca sale en el catálogo público.
+    const cost = asOptionalPrice(item?.cost);
+    if (cost.error) return { error: `variants[${index}].cost debe ser un número >= 0.` };
 
     const variant = {
       sku,
       optionValues: (Array.isArray(item?.optionValues) ? item.optionValues : []).map(asText),
       price: price.value,
       compareAtPrice: compareAtPrice.value,
+      cost: cost.value,
       image: asText(item?.image) || undefined,
       isActive: item?.isActive === undefined ? true : Boolean(item.isActive),
     };

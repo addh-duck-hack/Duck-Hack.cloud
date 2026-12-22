@@ -5,6 +5,7 @@ import { getApiBaseUrl } from "../utils/apiBaseUrl";
 import ProductImageGallery from "./ProductImageGallery";
 import ProductAttributesEditor from "./ProductAttributesEditor";
 import ProductVariantsEditor from "./ProductVariantsEditor";
+import ProductCostSection from "./ProductCostSection";
 import Alert from "./Alert";
 
 // Mismo máximo que Product.description (packages/core-api/modules/products.js).
@@ -24,7 +25,14 @@ const initialState = {
   featured: false,
   sortOrder: "0",
   isActive: true,
+  // Costo y ganancia (ProductCostSection.jsx), internos.
+  cost: "",
+  previousCost: null,
+  targetMargin: "",
+  referencePrices: [],
 };
+
+const numberOrBlank = (value) => (value === undefined || value === null ? "" : String(value));
 
 const priceOrNull = (value) => (value === "" || value === null || value === undefined ? null : Number(value));
 
@@ -100,6 +108,10 @@ const ProductForm = () => {
           featured: Boolean(p.featured),
           sortOrder: String(p.sortOrder ?? 0),
           isActive: p.isActive !== false,
+          cost: numberOrBlank(p.cost),
+          previousCost: p.previousCost ?? null,
+          targetMargin: numberOrBlank(p.targetMargin),
+          referencePrices: (p.referencePrices || []).map((r) => ({ source: r.source || "", price: numberOrBlank(r.price), url: r.url || "", checkedAt: r.checkedAt })),
         });
       } catch (err) {
         setError(err.response?.data?.error?.message || "No fue posible cargar el producto.");
@@ -149,6 +161,11 @@ const ProductForm = () => {
         featured: form.featured,
         sortOrder: Number(form.sortOrder || 0),
         isActive: form.isActive,
+        cost: form.cost === "" ? null : Number(form.cost),
+        targetMargin: form.targetMargin === "" ? null : Number(form.targetMargin),
+        referencePrices: form.referencePrices
+          .filter((r) => r.source.trim() || r.price !== "")
+          .map((r) => ({ source: r.source.trim(), price: r.price === "" ? null : Number(r.price), url: r.url.trim(), ...(r.checkedAt ? { checkedAt: r.checkedAt } : {}) })),
       };
 
       if (isEditing) {
@@ -236,6 +253,11 @@ const ProductForm = () => {
           productSku={form.sku.trim().toUpperCase()}
           productPrice={form.price}
           productImages={form.images}
+        />
+
+        <ProductCostSection
+          value={{ cost: form.cost, previousCost: form.previousCost, targetMargin: form.targetMargin, referencePrices: form.referencePrices, price: form.price, hasVariants: form.options.length > 0 }}
+          onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
         />
 
         <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.75rem" }}>
