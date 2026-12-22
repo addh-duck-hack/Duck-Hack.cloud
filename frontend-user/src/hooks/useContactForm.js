@@ -9,20 +9,18 @@ import { apiFetch } from '../utils/apiClient';
 
 export const CONTACT_REASONS = [
   'Pedido / tienda en línea',
-  'Mayoreo y cafeterías',
-  'Suscripción mensual',
-  'Visita a la finca',
-  'Prensa o colaboración',
+  'Buscar un producto',
+  'Compras por volumen',
+  'Entregas y cobertura',
   'Otro',
 ];
 
 // Claves cortas para enlazar a un motivo desde otras páginas (?motivo=).
 export const CONTACT_REASON_KEYS = {
   pedido: 'Pedido / tienda en línea',
-  mayoreo: 'Mayoreo y cafeterías',
-  suscripcion: 'Suscripción mensual',
-  visita: 'Visita a la finca',
-  prensa: 'Prensa o colaboración',
+  producto: 'Buscar un producto',
+  mayoreo: 'Compras por volumen',
+  entrega: 'Entregas y cobertura',
 };
 
 const INITIAL_FORM = { fullName: '', email: '', phone: '', service: '', message: '' };

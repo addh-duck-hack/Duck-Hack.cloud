@@ -19,7 +19,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, getApiBaseUrl, reportSessionError } from '../utils/apiClient';
 import { getAuthHeader } from './useAuth';
 
-const tokenKey = (orderId) => `tacita.order-token.${orderId}`;
+const tokenKey = (orderId) => `store.order-token.${orderId}`;
 
 // Sin respuesta del backend (red caída, CORS, servidor apagado) fetch lanza
 // un TypeError sin `status` ("Failed to fetch"): se cambia por un mensaje

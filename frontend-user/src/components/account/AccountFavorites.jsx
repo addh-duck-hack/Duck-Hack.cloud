@@ -24,7 +24,7 @@ const AccountFavorites = ({ account }) => {
         {favorites.list.length === 0 ? (
           <div className="acc-empty">
             <i className="fa-regular fa-heart" aria-hidden="true" />
-            <p>Guarda aquí los cafés que quieras probar: toca el corazón en la ficha de cualquier producto.</p>
+            <p>Guarda aquí los productos que quieras tener a la mano: toca el corazón en la ficha de cualquier producto.</p>
             <Link to="/tienda" className="acc-btn">
               Explorar la tienda
             </Link>

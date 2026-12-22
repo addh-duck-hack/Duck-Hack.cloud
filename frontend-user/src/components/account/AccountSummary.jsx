@@ -42,8 +42,8 @@ const AccountSummary = ({ account, go }) => {
         {orders.isLoading ? <p className="acc-muted">Cargando tus pedidos…</p> : null}
         {!orders.isLoading && !lastOrder ? (
           <div className="acc-empty">
-            <i className="fa-solid fa-mug-hot" aria-hidden="true" />
-            <p>Todavía no tienes pedidos. ¿Qué tal un café de altura?</p>
+            <i className="fa-solid fa-basket-shopping" aria-hidden="true" />
+            <p>Todavía no tienes pedidos. Date una vuelta por la tienda.</p>
             <Link to="/tienda" className="acc-btn">
               Ir a la tienda
             </Link>

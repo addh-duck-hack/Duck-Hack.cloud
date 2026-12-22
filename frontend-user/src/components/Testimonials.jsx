@@ -1,6 +1,6 @@
 // src/components/Testimonials.jsx
 //
-// "Lo que dicen de nuestro café" en Inicio: StoreConfig.testimonials
+// "Lo que dicen nuestros clientes" en Inicio: StoreConfig.testimonials
 // (nombre, rubro, texto, foto, enlace) como un carrusel manual de citas
 // grandes, estilo editorial. Flechas, puntos, swipe y teclado; sin avance
 // automático. Sin foto (o si no carga) se muestra la inicial del nombre. Si
@@ -90,7 +90,7 @@ const Testimonials = () => {
     >
       <div className="tm-panel">
         <h2 id="tm-title" className="tm-title">
-          Lo que dicen de nuestro café
+          Lo que dicen nuestros clientes
         </h2>
 
         {/* Todas las citas comparten la misma celda: el alto lo marca la más

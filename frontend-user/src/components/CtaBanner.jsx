@@ -11,7 +11,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useStoreConfig } from '../hooks/useStoreConfig';
 import './CtaBanner.css';
 
-const TAGLINE = 'el sabor de un café de altura';
+const TAGLINE = 'tus compras de club de precios, en tu puerta el mismo día';
 
 const CtaBanner = () => {
   const { config } = useStoreConfig();
@@ -23,7 +23,7 @@ const CtaBanner = () => {
   return (
     <section className="cta-banner" aria-labelledby="cta-banner-title">
       <h2 id="cta-banner-title" className="cta-banner-title">
-        La vida sin café <em>sería un error</em>
+        Tu despensa, <em>sin salir de casa</em>
       </h2>
       <p className="cta-banner-lead">{storeName ? `${storeName}, ${TAGLINE}` : TAGLINE}</p>
       <div className="cta-banner-actions">

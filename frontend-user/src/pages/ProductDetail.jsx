@@ -26,9 +26,9 @@ import './ProductDetail.css';
 const LOW_STOCK_NOTICE = 10;
 
 const TRUST_BADGES = [
-  { icon: 'fa-solid fa-fire-burner', label: 'Tostado bajo pedido' },
-  { icon: 'fa-solid fa-truck-fast', label: 'Envío a todo México' },
-  { icon: 'fa-solid fa-seedling', label: 'Café 100% de origen' },
+  { icon: 'fa-solid fa-truck-fast', label: 'Entrega el mismo día' },
+  { icon: 'fa-solid fa-box', label: 'Productos originales' },
+  { icon: 'fa-solid fa-hand-holding-dollar', label: 'Paga por transferencia o al recibir' },
 ];
 
 const ProductDetail = () => {

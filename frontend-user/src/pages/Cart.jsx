@@ -36,7 +36,7 @@ const Cart = () => {
         <section className="co-empty">
           <i className="fas fa-basket-shopping" aria-hidden="true" />
           <h1>Tu canasta está vacía</h1>
-          <p className="co-muted">Explora nuestros cafés de altura y arma tu pedido.</p>
+          <p className="co-muted">Explora la tienda y arma tu pedido.</p>
           <Link to="/tienda" className="co-btn co-btn--solid">
             Ir a la tienda
           </Link>

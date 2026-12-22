@@ -1,11 +1,11 @@
-// src/pages/Home.jsx — ruta /: hero, banners de promociones, métricas, origen de Xicotepec,
-// productos aleatorios y testimonios.
+// src/pages/Home.jsx — ruta /: hero, banners de promociones, métricas, cómo
+// funciona, productos aleatorios y testimonios.
 import React from 'react';
 import { usePageMeta } from '../hooks/usePageMeta';
 import Hero from '../components/Hero';
 import PromoBanners from '../components/PromoBanners';
 import MetricsTimeline from '../components/MetricsTimeline';
-import OriginSection from '../components/OriginSection';
+import HowItWorks from '../components/HowItWorks';
 import FeaturedProducts from '../components/FeaturedProducts';
 import Testimonials from '../components/Testimonials';
 
@@ -16,7 +16,7 @@ const Home = () => {
       <Hero />
       <PromoBanners placement="home" />
       <MetricsTimeline />
-      <OriginSection />
+      <HowItWorks />
       <FeaturedProducts />
       <Testimonials />
     </>

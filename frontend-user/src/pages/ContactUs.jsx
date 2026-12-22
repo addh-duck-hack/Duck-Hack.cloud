@@ -241,7 +241,7 @@ const FaqItem = ({ faq }) => {
 const ContactUs = () => {
   usePageMeta(
     'Contacto',
-    'Escríbenos por WhatsApp o correo. Pedidos, mayoreo para cafeterías, suscripción o una visita a la finca en Xicotepec.'
+    'Escríbenos por WhatsApp o correo: dudas sobre tu pedido, productos que no ves en la tienda, compras por volumen o entregas.'
   );
   const { config } = useStoreConfig();
   const [searchParams] = useSearchParams();
@@ -252,11 +252,11 @@ const ContactUs = () => {
       <section className="contact" aria-labelledby="contact-title">
         <div className="contact-intro">
           <h1 id="contact-title" className="contact-title">
-            Hablemos de <em>café</em>
+            ¿Tienes alguna <em>duda</em>?
           </h1>
           <p className="contact-lead text-justify">
-            ¿Tienes dudas sobre un pedido, quieres surtir tu cafetería o visitar la finca en Xicotepec? Escríbenos por el
-            medio que prefieras; te responde nuestro equipo, no un robot.
+            ¿Tienes dudas sobre un pedido, buscas un producto que no ves en la tienda o quieres comprar por volumen?
+            Escríbenos por el medio que prefieras; te responde nuestro equipo, no un robot.
           </p>
           <ContactChannels config={config} />
         </div>

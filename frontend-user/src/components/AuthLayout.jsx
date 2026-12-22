@@ -12,7 +12,7 @@ import './AuthLayout.css';
 const BENEFITS = [
   { icon: 'fa-solid fa-bolt', text: 'Compra más rápido con tus datos guardados' },
   { icon: 'fa-solid fa-location-dot', text: 'Guarda tus direcciones de entrega' },
-  { icon: 'fa-solid fa-box', text: 'Sigue tus pedidos y vuelve a pedir tu café favorito' },
+  { icon: 'fa-solid fa-box', text: 'Sigue tus pedidos y vuelve a pedir tus productos favoritos' },
   { icon: 'fa-regular fa-heart', text: 'Arma tu lista de deseos' },
 ];
 
@@ -37,7 +37,7 @@ const AuthLayout = ({ eyebrow, title, highlight, children }) => {
           {storeName ? <span>{storeName}</span> : null}
         </div>
         <p className="auth-brand-title">
-          Tu café de altura, <em>a un clic</em>
+          Tus compras, <em>a un clic</em>
         </p>
         <ul className="auth-benefits">
           {BENEFITS.map((benefit) => (

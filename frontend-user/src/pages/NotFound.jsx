@@ -38,18 +38,18 @@ const NotFound = () => {
     <div className="not-found">
       <section className="not-found-hero" aria-labelledby="not-found-title">
         <div className="not-found-mug" aria-hidden="true">
-          <i className="fas fa-mug-hot" />
+          <i className="fas fa-box-open" />
           <span className="not-found-code">404</span>
         </div>
 
         <h1 id="not-found-title" className="not-found-title">
-          Esta taza está
-          <em>vacía</em>
+          Este pasillo está
+          <em>vacío</em>
         </h1>
 
         <p className="not-found-text">
-          La página que buscas no existe o se movió. Mientras tanto, te servimos algo mejor: nuestros cafés de altura,
-          tostados bajo pedido.
+          La página que buscas no existe o se movió. Mientras tanto, date una vuelta por la tienda: seguro encuentras
+          lo que necesitas.
         </p>
         <p className="not-found-path">
           <i className="fas fa-link" aria-hidden="true" /> {pathname}

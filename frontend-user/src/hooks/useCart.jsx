@@ -15,10 +15,10 @@ import { getAuthHeader, useAuth } from './useAuth';
 import { useStoreConfig } from './useStoreConfig';
 import { normalizeApiProduct } from './useProducts';
 
-const STORAGE_KEY = 'tacita.cart.v1';
+const STORAGE_KEY = 'store.cart.v1';
 // De quién es el carrito del navegador y si tiene cambios sin guardar en el
 // servidor: { owner: userId | null, dirty: boolean }.
-const SYNC_KEY = 'tacita.cart.sync.v1';
+const SYNC_KEY = 'store.cart.sync.v1';
 const SYNC_DELAY_MS = 1000;
 
 // Envío según StoreConfig.shipping (lo configura el admin en "Pagos y
@@ -78,7 +78,7 @@ export const maxQtyOf = (item) => {
 };
 
 // Unidades de un producto en la canasta, sumando todas sus líneas (el mismo
-// café en dos presentaciones cuenta junto, igual que en el backend).
+// producto en dos presentaciones cuenta junto, igual que en el backend).
 const unitsIn = (lines, productId, exceptKey) =>
   lines
     .filter((l) => String(l.id) === String(productId) && l.key !== exceptKey)
@@ -403,7 +403,7 @@ export const CartProvider = ({ children }) => {
   );
 
   // Envía el pedido real al storefront público. `items` es uno por renglón
-  // del carrito (no se agrupan por producto): dos líneas del mismo café con
+  // del carrito (no se agrupan por producto): dos líneas del mismo producto con
   // distinta presentación/opción llegan como dos entradas con el mismo
   // `product` — el backend las factura por separado, que es justo lo que son.
   // Las líneas de un producto con variantes mandan su `variant` (el backend

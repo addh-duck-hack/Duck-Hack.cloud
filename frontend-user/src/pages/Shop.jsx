@@ -15,7 +15,6 @@ import { useCart, formatMxn } from '../hooks/useCart';
 import { useHeroRef } from '../hooks/useHero';
 import ProductCard from '../components/ProductCard';
 import PromoBanners from '../components/PromoBanners';
-import shopHeaderImage from '../assets/shop-header.jpg';
 import './Shop.css';
 
 const SKELETON_COUNT = 8;
@@ -23,7 +22,7 @@ const SKELETON_COUNT = 8;
 const Shop = () => {
   usePageMeta(
     'Tienda',
-    'Café de altura de Xicotepec, Puebla: café en grano y molido tostado artesanalmente. Compra en línea con envío a todo México.'
+    'Productos de club de precios —despensa, limpieza, mascotas y más— sin membresía y con entrega a domicilio el mismo día.'
   );
 
   const { products, isLoading } = useProducts();
@@ -46,16 +45,14 @@ const Shop = () => {
 
   return (
     <>
-      <div ref={heroRef} className="shop-banner" aria-hidden="true">
-        <img src={shopHeaderImage} alt="" />
-      </div>
+      <div ref={heroRef} className="shop-banner" aria-hidden="true" />
 
       <section className="shop" aria-labelledby="shop-title">
         <header className="shop-header">
           <h1 id="shop-title" className="shop-title">
             Nuestra <em>tienda</em>
           </h1>
-          <p className="shop-lead">Café de altura de Xicotepec, tostado artesanalmente y listo para tu taza.</p>
+          <p className="shop-lead">Los productos de club de precios que ya conoces, sin membresía y entregados en tu casa.</p>
           {/* Según el envío que configura el admin: sin costo → siempre gratis;
               con mínimo → desde cuánto; con costo y sin mínimo no se anuncia. */}
           {!shippingEnabled || freeShippingFrom ? (
@@ -105,7 +102,7 @@ const Shop = () => {
         ) : visible.length === 0 ? (
           <div className="shop-empty">
             <p>Por ahora no hay productos disponibles.</p>
-            <Link to="/contacto">Escríbenos y te avisamos cuando haya café</Link>
+            <Link to="/contacto">¿Buscas algo en particular? Escríbenos</Link>
           </div>
         ) : (
           <div className="shop-grid">

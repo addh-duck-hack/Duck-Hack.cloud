@@ -16,7 +16,7 @@
   text-align: center;
 }
 
-/* Taza grande en acento suave con el "404" encima. */
+/* Caja grande en acento suave con el "404" encima. */
 .not-found-mug {
   position: relative;
   display: inline-flex;

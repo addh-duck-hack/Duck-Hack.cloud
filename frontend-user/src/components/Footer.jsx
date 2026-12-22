@@ -3,8 +3,8 @@
 // Footer del sitio, dentro de AppShell. Fondo en el color primario del admin
 // y texto en el acento (igual que la barra superior sólida). A la izquierda:
 // logo + nombre de la tienda, correo y teléfono de contacto (StoreConfig) y
-// tres columnas de enlaces (mapa del sitio, cuenta, legal); a la derecha, el mismo mapa de puntos de la sección de
-// origen, y debajo las redes sociales configuradas (StoreConfig.socialLinks).
+// tres columnas de enlaces (mapa del sitio, cuenta, legal); a la derecha, las
+// redes sociales configuradas (StoreConfig.socialLinks).
 // Abajo: © año tienda y el crédito de Duck-Hack.
 import React from 'react';
 import { Link } from 'react-router-dom';
@@ -12,7 +12,6 @@ import { useStoreConfig } from '../hooks/useStoreConfig';
 import { useAuth } from '../hooks/useAuth';
 import { SITE_LINKS } from '../siteMap';
 import StoreImage from './StoreImage';
-import OriginMap from './OriginMap';
 import { socialHref, telHref } from '../utils/links';
 import './Footer.css';
 
@@ -127,10 +126,6 @@ const Footer = () => {
         </div>
 
         <div className="footer-aside">
-          <div className="footer-map" aria-hidden="true">
-            <OriginMap className="footer-map-svg" variant="standalone" />
-          </div>
-
           {socials.length > 0 ? (
             <ul className="footer-social" aria-label="Redes sociales">
               {socials.map((net) => (

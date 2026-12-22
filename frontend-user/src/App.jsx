@@ -9,7 +9,6 @@ import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-d
 import AppShell from './components/AppShell';
 import Home from './pages/Home';
 import AboutUs from './pages/AboutUs';
-import Customers from './pages/Customers';
 import ContactUs from './pages/ContactUs';
 import Shop from './pages/Shop';
 import ProductDetail from './pages/ProductDetail';
@@ -41,7 +40,7 @@ const App = () => (
               {/* Páginas retiradas: los enlaces viejos no quedan en blanco. */}
               <Route path="/servicios" element={<Navigate to="/nosotros" replace />} />
               <Route path="/precios" element={<Navigate to="/tienda" replace />} />
-              <Route path="/clientes" element={<Customers />} />
+              <Route path="/clientes" element={<Navigate to="/nosotros" replace />} />
               <Route path="/contacto" element={<ContactUs />} />
               <Route path="/tienda" element={<Shop />} />
               <Route path="/tienda/:id" element={<ProductDetail />} />

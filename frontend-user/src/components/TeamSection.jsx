@@ -1,6 +1,6 @@
 // src/components/TeamSection.jsx
 //
-// "De la siembra a tu taza" en /nosotros: un bloque grande por cada miembro
+// "Nuestro equipo" en /nosotros: un bloque grande por cada miembro
 // activo de StoreConfig.teamMembers, uno debajo de otro, alternando el lado
 // de la foto. Cada bloque: foto vertical, "Equipo – Nombre", nombre, puesto
 // con viñeta en acento, biografía (HTML básico sanitizado vía RichText) y,
@@ -70,9 +70,9 @@ const TeamSection = () => {
     <section className="team" aria-labelledby="team-title">
       <header className="team-header">
         <h2 id="team-title" className="team-title">
-          De la siembra a tu taza
+          Nuestro <em>equipo</em>
         </h2>
-        <p className="team-lead">Las manos que cuidan nuestro café en cada etapa.</p>
+        <p className="team-lead">Las personas que compran, revisan y entregan tu pedido.</p>
       </header>
 
       <div className="team-list">

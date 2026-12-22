@@ -1,6 +1,6 @@
 {
-  "short_name": "Café Tacita",
-  "name": "Café Tacita — Café de altura, de Sutu Cha'Nu",
+  "short_name": "Tienda",
+  "name": "Tienda en línea",
   "icons": [
     {
       "src": "favicon.ico",
@@ -20,6 +20,6 @@
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#006e6e",
-  "background_color": "#fff7ec"
+  "theme_color": "#1f2937",
+  "background_color": "#ffffff"
 }

@@ -1,20 +1,15 @@
 /* src/pages/Shop.css — ver Shop.jsx. */
 
-/* ---- Imagen de cabecera ---- */
-/* A todo lo ancho, detrás de la barra flotante; se funde con el fondo de la
-   página hacia abajo, justo donde empieza el encabezado. */
+/* ---- Franja de cabecera ---- */
+/* A todo lo ancho, detrás de la barra flotante, en el color primario del
+   admin (sin foto fija: cada tienda pone su marca desde Configurar tienda);
+   se funde con el fondo de la página hacia abajo, justo donde empieza el
+   encabezado. */
 .shop-banner {
   position: relative;
-  height: clamp(320px, 52vh, 560px);
+  height: clamp(220px, 34vh, 360px);
   overflow: hidden;
-}
-
-.shop-banner img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 60%;
+  background: var(--color-primary);
 }
 
 .shop-banner::after {
@@ -152,7 +147,7 @@
 
 @media (max-width: 600px) {
   .shop-banner {
-    height: 260px;
+    height: 200px;
   }
 
   .shop {

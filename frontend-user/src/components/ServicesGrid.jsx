@@ -1,6 +1,6 @@
 // src/components/ServicesGrid.jsx
 //
-// "Un café, diferentes necesidades" en /clientes: una columna por cada
+// "Lo que hacemos por ti" en /nosotros: una columna por cada
 // servicio activo de StoreConfig.services (ícono de Font Awesome, título y
 // descripción con HTML básico vía RichText). Encabezado fijo. Sin servicios
 // configurados la sección no se muestra.
@@ -22,10 +22,10 @@ const ServicesGrid = () => {
     <section className="services" aria-labelledby="services-title">
       <header className="services-header">
         <h2 id="services-title" className="services-title">
-          Un café, <em>diferentes necesidades</em>
+          Lo que hacemos <em>por ti</em>
         </h2>
         <p className="services-lead">
-          Encuentra la presentación y el servicio que mejor se adapta a tu negocio o a tu forma de disfrutar el café.
+          Compramos, revisamos y entregamos; tú solo eliges qué necesitas.
         </p>
       </header>
 

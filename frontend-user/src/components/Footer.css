@@ -145,17 +145,6 @@
   gap: 28px;
 }
 
-.footer-map {
-  width: 100%;
-}
-
-.footer-map-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 320px;
-}
-
 /* ---- Redes sociales ---- */
 .footer-social {
   list-style: none;
@@ -233,10 +222,6 @@
   .footer-aside {
     margin-top: 40px;
     align-items: flex-start;
-  }
-
-  .footer-map-svg {
-    max-width: 420px;
   }
 
   .footer-social {

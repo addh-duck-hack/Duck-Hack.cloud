@@ -17,8 +17,8 @@ export const SHIPPING_ADDRESS_FIELDS = [
   { name: 'interiorNumber', label: 'Número interior (opcional)', placeholder: 'Depto. 4', maxLength: 20, required: false },
   { name: 'zipCode', label: 'Código postal', placeholder: '73080', maxLength: 10, required: true },
   { name: 'neighborhood', label: 'Colonia', placeholder: 'Centro', maxLength: 120, required: true },
-  { name: 'city', label: 'Ciudad', placeholder: 'Xicotepec de Juárez', maxLength: 120, required: true },
-  { name: 'state', label: 'Estado', placeholder: 'Puebla', maxLength: 120, required: true },
+  { name: 'city', label: 'Ciudad', placeholder: 'Pachuca de Soto', maxLength: 120, required: true },
+  { name: 'state', label: 'Estado', placeholder: 'Hidalgo', maxLength: 120, required: true },
 ];
 
 export const EMPTY_SHIPPING_ADDRESS = Object.fromEntries(SHIPPING_ADDRESS_FIELDS.map((f) => [f.name, '']));

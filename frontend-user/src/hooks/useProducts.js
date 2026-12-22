@@ -1,19 +1,13 @@
 // src/hooks/useProducts.js
 //
-// Catálogo de la tienda. Intenta GET /api/products/public y, mientras ese
-// endpoint no exista (es trabajo de backend en otra rama — ver
-// docs/adr-monorepo-shared-packages.md y el plan de Café Tacita), cae al
-// catálogo de muestra local. Mismo criterio de fallback que el resto del
-// storefront (useStoreConfig): si el fetch falla, se usa la constante local
-// para que la tienda nunca se vea vacía.
+// Catálogo de la tienda: GET /api/products/public. Si el fetch falla o no
+// hay productos, la lista queda vacía y la tienda muestra su aviso de "no hay
+// productos" — sin catálogo de muestra, para que nunca se pueda pedir algo
+// que no existe.
 //
 // Forma normalizada de cada producto:
 //   { id, name, sku, description, price, compareAtPrice, category,
-//     categorySlug, image, images, meta, origin, roast, options, variants,
-//     priceFrom }
-// `meta` / `origin` / `roast` son datos de ficha que hoy solo trae el
-// catálogo de muestra; con el backend real quedan undefined y la ficha
-// simplemente omite esas filas.
+//     categorySlug, image, images, meta, options, variants, priceFrom }
 //
 // `category` es el NOMBRE de la categoría (el backend la manda poblada como
 // { _id, name, slug }, ver packages/core-api/modules/categories.js): así la
@@ -21,12 +15,10 @@
 // texto. `categorySlug` queda para lo que necesite el identificador.
 //
 // `options`: grupos `{ name, values }` que el cliente elige (Presentación,
-// Molienda, Color…) — ProductDetail.jsx pinta un <select> por grupo. Con el
-// backend real son las opciones de las variantes del producto
-// (packages/core-api/lib/variants.js) y vienen con `variants`: cada
-// combinación vendible con su id, precio, imagen y existencias propias (ver
-// variantFor). El catálogo de muestra trae `options` sin `variants`: ahí la
-// elección solo viaja en las notas del pedido (useCart#submitOrder).
+// Tamaño, Color…) — ProductDetail.jsx pinta un <select> por grupo. Son las
+// opciones de las variantes del producto (packages/core-api/lib/variants.js)
+// y vienen con `variants`: cada combinación vendible con su id, precio,
+// imagen y existencias propias (ver variantFor).
 //
 // Con variantes, `price` es el menor de las variantes disponibles y
 // `priceFrom` indica que hay precios distintos ("Desde $X").
@@ -34,83 +26,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../utils/apiClient';
 import { resolveStoreImageUrl } from './useStoreConfig';
 
-// Orden de capítulos en la tienda. Cualquier categoría que el admin cree y no
-// esté aquí se muestra al final, en su propio capítulo.
-export const CATEGORY_ORDER = ['Café en grano', 'Café molido', 'Ediciones especiales', 'Accesorios'];
+// Orden de capítulos en la tienda. Vacío: las categorías salen en el orden en
+// que aparecen en el catálogo. Para fijar un orden, poner aquí sus nombres;
+// las que no estén se muestran al final.
+export const CATEGORY_ORDER = [];
 
-// Ejemplo de `options` compartido por los granos/molidos "de catálogo" — 1
-// grupo, 3 presentaciones. Cada producto podría traer su propio grupo
-// distinto (o ninguno); este helper solo evita repetir el mismo array 6 veces.
-const PRESENTACION_250_500_1KG = [{ name: 'Presentación', values: ['250 g', '500 g', '1 kg'] }];
-
-export const FALLBACK_PRODUCTS = [
-  {
-    id: 'CHAL340', sku: 'CHAL340', category: 'Café en grano', name: 'El Chalahuite',
-    meta: 'Lavado · 340 g · grano', origin: 'Lote El Chalahuite', roast: 'Medio',
-    description: 'Panela, cacao y naranja. Cuerpo redondo, acidez media.', price: 185,
-    options: PRESENTACION_250_500_1KG,
-  },
-  {
-    id: 'CAZUL340', sku: 'CAZUL340', category: 'Café en grano', name: 'Cerro Azul',
-    meta: 'Lavado · 340 g · grano', origin: 'Lote Cerro Azul', roast: 'Medio',
-    description: 'Caramelo, manzana y nuez. Dulzor largo.', price: 210,
-    options: PRESENTACION_250_500_1KG,
-  },
-  {
-    id: 'BLEND500', sku: 'BLEND500', category: 'Café en grano', name: 'Blend Casa',
-    meta: '500 g · grano', origin: 'Blend de la casa', roast: 'Medio-alto',
-    description: 'Chocolate amargo y dátil. Nuestro café de todos los días.', price: 300,
-    options: PRESENTACION_250_500_1KG,
-  },
-  {
-    id: 'DECAF250', sku: 'DECAF250', category: 'Café en grano', name: 'Descafeinado al Agua',
-    meta: '250 g · grano', origin: 'Lote El Chalahuite', roast: 'Medio',
-    description: 'Cacao y fruta seca. Proceso al agua, sin químicos.', price: 220,
-    options: PRESENTACION_250_500_1KG,
-  },
-  {
-    id: 'CHALG340', sku: 'CHALG340', category: 'Café molido', name: 'El Chalahuite · molido',
-    meta: '340 g · molido', origin: 'Lote El Chalahuite', roast: 'Medio',
-    description: 'El mismo lote lavado, molido bajo pedido antes de enviarlo.', price: 185,
-    options: [{ name: 'Presentación', values: ['250 g', '500 g', '1 kg'] }, { name: 'Molienda', values: ['Prensa francesa', 'V60 / goteo', 'Espresso', 'Cafetera italiana', 'Cafetera americana'] }],
-  },
-  {
-    id: 'BLENDG500', sku: 'BLENDG500', category: 'Café molido', name: 'Blend Casa · molido',
-    meta: '500 g · molido', origin: 'Blend de la casa', roast: 'Medio-alto',
-    description: 'Chocolate y dátil, listo para tu cafetera.', price: 300,
-    options: [{ name: 'Presentación', values: ['250 g', '500 g', '1 kg'] }, { name: 'Molienda', values: ['Prensa francesa', 'V60 / goteo', 'Espresso', 'Cafetera italiana', 'Cafetera americana'] }],
-  },
-  {
-    id: 'HONEY250', sku: 'HONEY250', category: 'Ediciones especiales', name: 'Honey Garnica',
-    meta: 'Proceso honey · 250 g · grano', origin: 'Microlote Garnica', roast: 'Medio',
-    description: 'Durazno, miel y panela. Secado con mucílago.', price: 260, compareAtPrice: 290,
-  },
-  {
-    id: 'NAT250', sku: 'NAT250', category: 'Ediciones especiales', name: 'Natural Bourbon',
-    meta: 'Proceso natural · 250 g · grano', origin: 'Microlote Bourbon', roast: 'Medio',
-    description: 'Fresa, vino tinto y cacao. Fermentación en cereza.', price: 280,
-  },
-  {
-    id: 'MICRO200', sku: 'MICRO200', category: 'Ediciones especiales', name: 'Microlote El Manantial',
-    meta: '200 g · grano · 60 bolsas numeradas', origin: 'Microlote El Manantial', roast: 'Claro',
-    description: 'Jazmín, mandarina y té negro. Lo mejor de la cosecha.', price: 340,
-  },
-  {
-    id: 'PRENSA350', sku: 'PRENSA350', category: 'Accesorios', name: 'Prensa francesa 350 ml',
-    meta: 'Vidrio + acero',
-    description: 'Para 2 tazas. La forma más simple de empezar en casa.', price: 420,
-  },
-  {
-    id: 'TAZABARRO', sku: 'TAZABARRO', category: 'Accesorios', name: 'Taza de barro de Xicotepec',
-    meta: '220 ml · hecha a mano',
-    description: 'De alfareros de la región. Cada una es distinta.', price: 150,
-  },
-  {
-    id: 'KITCATA', sku: 'KITCATA', category: 'Accesorios', name: 'Kit de cata Tacita',
-    meta: '3 microlotes de 100 g + guía', origin: 'Varios lotes', roast: 'Varía',
-    description: 'Para probar la finca completa en una sentada.', price: 520,
-  },
-];
+// Capítulo de los productos sin categoría.
+const UNCATEGORIZED = 'Otros';
 
 export const normalizeApiProduct = (p) => {
   // Tope de compra que calcula el backend (GET /api/products/public):
@@ -129,7 +51,7 @@ export const normalizeApiProduct = (p) => {
     description: p.description || '',
     price: Number(p.price),
     compareAtPrice: p.compareAtPrice != null ? Number(p.compareAtPrice) : undefined,
-    category: (typeof p.category === 'string' ? p.category : p.category?.name) || 'Café en grano',
+    category: (typeof p.category === 'string' ? p.category : p.category?.name) || UNCATEGORIZED,
     categorySlug: typeof p.category === 'object' && p.category ? p.category.slug : undefined,
     image: images[0] || '',
     images,
@@ -146,8 +68,6 @@ export const normalizeApiProduct = (p) => {
     ratingAvg: Number(p.ratingAvg) || 0,
     ratingCount: Number(p.ratingCount) || 0,
     meta: p.meta,
-    origin: p.origin,
-    roast: p.roast,
     ...normalizeVariants(p, images),
   };
 };
@@ -197,7 +117,7 @@ export const groupByCategory = (products) => {
 };
 
 export const useProducts = () => {
-  const [state, setState] = useState({ products: FALLBACK_PRODUCTS, isLoading: true, isFallback: true });
+  const [state, setState] = useState({ products: [], isLoading: true });
 
   useEffect(() => {
     let cancelled = false;
@@ -205,14 +125,10 @@ export const useProducts = () => {
       .then((data) => {
         if (cancelled) return;
         const items = (data?.items || data || []).map(normalizeApiProduct).filter((p) => p.name && p.price >= 0);
-        setState(
-          items.length
-            ? { products: items, isLoading: false, isFallback: false }
-            : { products: FALLBACK_PRODUCTS, isLoading: false, isFallback: true }
-        );
+        setState({ products: items, isLoading: false });
       })
       .catch(() => {
-        if (!cancelled) setState({ products: FALLBACK_PRODUCTS, isLoading: false, isFallback: true });
+        if (!cancelled) setState({ products: [], isLoading: false });
       });
     return () => {
       cancelled = true;
@@ -264,7 +180,7 @@ export const useRelatedProducts = (products, product, count = 4) => {
 };
 
 export const useProduct = (id) => {
-  const { products, isLoading, isFallback } = useProducts();
+  const { products, isLoading } = useProducts();
   const product = useMemo(() => products.find((p) => String(p.id) === String(id)) || null, [products, id]);
-  return { product, products, isLoading, isFallback };
+  return { product, products, isLoading };
 };

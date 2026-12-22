@@ -1,30 +1,34 @@
-// src/pages/AboutUs.jsx — ruta /nosotros: historia de la familia y equipo.
+// src/pages/AboutUs.jsx — ruta /nosotros: qué es el servicio, lo que hacemos
+// (StoreConfig.services) y el equipo (StoreConfig.teamMembers). Las dos
+// secciones del admin se ocultan solas si no hay nada capturado. Sin nombre de
+// tienda ni marca en el texto: eso sale del admin.
 import React from 'react';
 import { usePageMeta } from '../hooks/usePageMeta';
 import PageIntro from '../components/PageIntro';
+import ServicesGrid from '../components/ServicesGrid';
 import TeamSection from '../components/TeamSection';
 
 const INTRO_PARAGRAPHS = [
-  'Somos una familia cafetera con raíces en Xicotepec, Puebla, dedicada al café desde 1973. Durante varias generaciones hemos cultivado, seleccionado, procesado y comercializado café de manera artesanal, conservando los conocimientos y las prácticas que hemos aprendido de quienes nos precedieron.',
-  'Nuestra historia comenzó en el campo, entre las montañas y cafetales de nuestra región, y con el paso de los años hemos llevado nuestro café más allá de su lugar de origen. Hoy trabajamos con minoristas, mayoristas, cafeterías y otros negocios que buscan un café de calidad, con identidad y un origen que pueda conocerse.',
-  'A lo largo de este camino hemos mantenido una filosofía sencilla: respetar el café desde su origen hasta la taza. Cada etapa, desde el cultivo y la selección del grano hasta su procesamiento, tueste y entrega, forma parte de un proceso que combina la experiencia de varias generaciones con nuestra visión de seguir creciendo.',
-  'Actualmente llevamos nuestro café a clientes en Puebla, Veracruz, Hidalgo y Tlaxcala, construyendo relaciones que van más allá de una venta. Porque para nosotros, cada cliente forma parte de una historia que comenzó hace más de cinco décadas y que seguimos escribiendo con el mismo respeto por la tierra, el café y nuestro trabajo.',
+  'Nacimos para acercar los productos de club de precios a quienes no tienen uno cerca. Hacemos el viaje por ti: compramos, revisamos cada pieza y te la llevamos a casa, sin que necesites membresía.',
+  'Manejamos los productos que más se usan en casa —despensa, limpieza, cuidado personal, mascotas y más— en las mismas presentaciones que ya conoces. Cuando algo se agota, lo surtimos en el siguiente viaje.',
+  'Haces tu pedido en línea, pagas por transferencia o en efectivo al recibir, y te lo entregamos el mismo día. Si buscas algo que no ves en la tienda, escríbenos y lo buscamos por ti.',
 ];
 
 const AboutUs = () => {
   usePageMeta(
     'Nosotros',
-    'Familia cafetera de Xicotepec, Puebla, dedicada al café desde 1973: cultivo, selección, proceso y tueste artesanal para clientes en Puebla, Veracruz, Hidalgo y Tlaxcala.'
+    'Compramos por ti en el club de precios y te lo llevamos a casa el mismo día, sin membresía. Paga por transferencia o al recibir.'
   );
   return (
     <>
       <PageIntro
         id="about-intro"
-        title="Una historia que comienza en 1973"
-        highlight="Más de 50 años cultivando una tradición"
+        title="Tus compras de club de precios, sin salir de casa"
+        highlight="Nosotros hacemos el viaje por ti"
         paragraphs={INTRO_PARAGRAPHS}
         cta={{ to: '/tienda', label: 'Visita nuestra tienda' }}
       />
+      <ServicesGrid />
       <TeamSection />
     </>
   );
