@@ -5269,7 +5269,11 @@ paths:
       summary: Registrar compra en borrador
       operationId: createPurchase
       security: [{ bearerAuth: [] }]
-      description: Renglones con `product` (suben inventario al recibir) o solo `description` (insumos, solo gasto).
+      description: >-
+        Renglones con `product` (suben inventario al recibir) o solo `description` (insumos, solo gasto).
+        `tripExpenses` (gasolina, casetas…) se suman al total y se reparten por valor entre los
+        renglones con producto: cada renglón guarda `expenseShare` y `landedUnitCost` (costo real
+        por pieza, lib/pricing.js). Respuesta con `itemsSubtotal`, `expensesTotal` y `total`.
       requestBody:
         required: true
         content:
@@ -5290,7 +5294,7 @@ paths:
         "404": { description: PURCHASE_NOT_FOUND }
     put:
       tags: [StoreAccounting]
-      summary: Editar compra (proveedor/renglones solo en borrador sin pagar)
+      summary: Editar compra (proveedor/renglones/gastos del viaje solo en borrador sin pagar; el costo real se recalcula)
       operationId: updatePurchase
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -5311,7 +5315,11 @@ paths:
   /api/store-accounting/purchases/{id}/receive:
     post:
       tags: [StoreAccounting]
-      summary: Recibir (sube inventario; crea el registro si no existía)
+      summary: Recibir (sube inventario y pasa el costo real a Product.cost / variante)
+      description: >-
+        Además del inventario, el costo real por pieza (`landedUnitCost`, promedio ponderado si el
+        producto viene en varios renglones) se guarda en `Product.cost` o en la variante, y el costo
+        anterior queda en `previousCost`.
       operationId: receivePurchase
       security: [{ bearerAuth: [] }]
       parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
@@ -5320,8 +5328,56 @@ paths:
           application/json:
             schema: { type: object, properties: { receivedAt: { type: string, format: date } } }
       responses:
-        "200": { description: "`{ message, purchase }`" }
+        "200": { description: "`{ message, purchase, costsUpdated }`" }
         "409": { description: PURCHASE_NOT_DRAFT }
+  /api/store-accounting/purchases/{id}/pricing:
+    get:
+      tags: [StoreAccounting]
+      summary: Precio sugerido por producto de la compra
+      operationId: getPurchasePricing
+      security: [{ bearerAuth: [] }]
+      description: >-
+        Por producto/variante de la compra: costo del proveedor, costo real (con gastos del viaje),
+        costo anterior, precio actual y su ganancia, % de ganancia que aplica (`marginSource`:
+        product → category → store; null si ninguno) y `suggestedPrice` = costo real × (1 + %),
+        redondeado hacia arriba según `StoreConfig.pricing.rounding`. Ganancia = sobre costo.
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: "`{ purchase: { _id, folio, status, itemsSubtotal, expensesTotal, total }, settings: { defaultMargin, rounding }, lines: [{ product, variant, name, description, sku, quantity, unitCost, landedUnitCost, previousCost, currentPrice, currentMarkup, targetMargin, marginSource, categoryName, suggestedPrice, suggestedMarkup, referencePrices, isActive }] }`"
+        "404": { description: PURCHASE_NOT_FOUND }
+  /api/store-accounting/purchases/{id}/apply-prices:
+    post:
+      tags: [StoreAccounting]
+      summary: Aplicar precios de venta a productos de la compra
+      operationId: applyPurchasePrices
+      security: [{ bearerAuth: [] }]
+      description: >-
+        Actualiza `Product.price` (o el precio de la variante) solo de los renglones enviados, que
+        deben venir en la compra. Exige también el permiso del módulo `products`.
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prices]
+              properties:
+                prices:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [product, price]
+                    properties:
+                      product: { type: string }
+                      variant: { type: string, nullable: true, description: Obligatoria si el producto tiene variantes }
+                      price: { type: number, exclusiveMinimum: 0 }
+      responses:
+        "200": { description: "`{ message, updated }`" }
+        "400": { description: VALIDATION_ERROR }
+        "403": { description: MODULE_NOT_ALLOWED (storeAccounting o products) }
   /api/store-accounting/purchases/{id}/pay:
     parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
     post:
@@ -7224,6 +7280,16 @@ components:
               description: { type: string, description: Obligatoria sin producto }
               quantity: { type: number }
               unitCost: { type: number }
+        tripExpenses:
+          type: array
+          maxItems: 20
+          description: Gastos del viaje (filas vacías se descartan). Se reparten por valor entre los renglones con producto.
+          items:
+            type: object
+            required: [concept, amount]
+            properties:
+              concept: { type: string, maxLength: 80, example: Gasolina }
+              amount: { type: number, minimum: 0 }
     PermissionModuleKey:
       type: string
       description: Módulo del panel sujeto a permisos por tienda
@@ -8806,6 +8872,44 @@ components:
           type: integer
           readOnly: true
           description: Número de reseñas aprobadas.
+        cost:
+          type: number
+          nullable: true
+          description: >-
+            Costo real por pieza (compra + gastos del viaje). Lo actualiza la recepción de compras o se
+            captura a mano. Interno: nunca sale en el catálogo público.
+        previousCost:
+          type: number
+          nullable: true
+          readOnly: true
+          description: Costo anterior (lo pone el servidor al cambiar `cost`), para avisar si subió.
+        costUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+        targetMargin:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 1000
+          description: "% de ganancia sobre costo propio; null = el de la categoría o StoreConfig.pricing.defaultMargin. Interno."
+        referencePrices:
+          type: array
+          maxItems: 10
+          description: Precio en otras tiendas (Costco en línea, Amazon…), para comparar. Interno.
+          items:
+            type: object
+            required: [source, price]
+            properties:
+              source: { type: string, maxLength: 60 }
+              price: { type: number, minimum: 0 }
+              url: { type: string, maxLength: 500, description: "http(s)" }
+              checkedAt: { type: string, format: date-time }
+        shippingSurcharge:
+          type: number
+          minimum: 0
+          description: Recargo de envío por pieza (0 = sin recargo). Reservado para el cálculo de envío.
         createdAt:
           type: string
           format: date-time
@@ -8921,6 +9025,15 @@ components:
           type: number
           minimum: 0
           nullable: true
+        cost:
+          type: number
+          minimum: 0
+          nullable: true
+          description: Costo real de la variante (interno; si no se manda al editar, se conserva).
+        previousCost:
+          type: number
+          nullable: true
+          readOnly: true
         image:
           type: string
         isActive:
@@ -8966,6 +9079,12 @@ components:
           type: integer
           readOnly: true
           description: Solo en GET /api/categories.
+        targetMargin:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 1000
+          description: "% de ganancia sobre costo para sus productos sin % propio (precio sugerido). Interno: no sale en PublicCategory."
       required: [_id, name, slug, kind]
 
     PublicCategory:
@@ -10482,6 +10601,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Testimonial"
+        pricing:
+          type: object
+          description: Precio sugerido (lib/pricing.js). Interno, no sale en /public.
+          properties:
+            defaultMargin: { type: number, nullable: true, minimum: 0, maximum: 1000, description: "% de ganancia sobre costo general" }
+            rounding: { type: string, enum: ["none", "1", "5", "10", "0.90"], description: Redondeo hacia arriba del precio sugerido }
         shipping:
           type: object
           description: >-

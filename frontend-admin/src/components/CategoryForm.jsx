@@ -14,6 +14,8 @@ const initialState = {
   featured: false,
   sortOrder: "0",
   isActive: true,
+  // % de ganancia sobre costo para sus productos (packages/core-api/lib/pricing.js).
+  targetMargin: "",
 };
 
 // Alta y edición de categorías de productos o de servicios (`kind`, ver
@@ -48,6 +50,7 @@ const CategoryForm = ({ kind = "product" }) => {
           featured: Boolean(c.featured),
           sortOrder: String(c.sortOrder ?? 0),
           isActive: c.isActive !== false,
+          targetMargin: c.targetMargin === null || c.targetMargin === undefined ? "" : String(c.targetMargin),
         });
       } catch (err) {
         setError(err.response?.data?.error?.message || "No fue posible cargar la categoría.");
@@ -77,6 +80,7 @@ const CategoryForm = ({ kind = "product" }) => {
         sortOrder: Number(form.sortOrder || 0),
         isActive: form.isActive,
       };
+      if (kind === "product") payload.targetMargin = form.targetMargin === "" ? null : Number(form.targetMargin);
       if (!isEditing) payload.kind = kind;
       // Vacío en el alta = el backend lo genera del nombre.
       if (form.slug.trim()) payload.slug = form.slug.trim();
@@ -139,6 +143,14 @@ const CategoryForm = ({ kind = "product" }) => {
           Orden
           <input type="number" name="sortOrder" min="0" step="1" value={form.sortOrder} onChange={handleChange} />
         </label>
+
+        {kind === "product" ? (
+          <label style={{ marginTop: "0.75rem" }}>
+            % de ganancia sobre costo (solo admin)
+            <input type="number" name="targetMargin" min="0" max="1000" step="0.01" value={form.targetMargin} onChange={handleChange} placeholder="Vacío = el general de la tienda" />
+            <small style={{ display: "block", opacity: 0.75 }}>Se usa para el precio sugerido de sus productos que no tienen un % propio.</small>
+          </label>
+        ) : null}
 
         <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.75rem" }}>
           <input type="checkbox" name="featured" checked={form.featured} onChange={handleChange} style={{ width: "auto" }} />

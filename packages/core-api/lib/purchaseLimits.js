@@ -1,5 +1,6 @@
 const { sanitizeDoc } = require("./moduleHelpers");
 const { hasVariants, variantLabel, variantPricing, stockKey } = require("./variants");
+const { stripPrivateProductFields } = require("./pricing");
 
 // Tope de piezas de un mismo producto por pedido en el storefront público.
 // Lo configura el admin en StoreConfig.maxUnitsPerProduct (pestaña "Pagos y
@@ -47,7 +48,7 @@ const filterInStock = async (Inventory, products, purchaseLimit) => {
     if (!hasVariants(product)) {
       const stock = stockByKey.get(stockKey(product._id, null));
       if (!stock) continue;
-      result.push({ ...sanitizeDoc(product), maxQty: capped(stock), purchaseLimit });
+      result.push({ ...stripPrivateProductFields(sanitizeDoc(product)), maxQty: capped(stock), purchaseLimit });
       continue;
     }
 
@@ -70,7 +71,7 @@ const filterInStock = async (Inventory, products, purchaseLimit) => {
     if (available.length === 0) continue;
     const prices = available.map((v) => v.price);
     result.push({
-      ...sanitizeDoc(product),
+      ...stripPrivateProductFields(sanitizeDoc(product)),
       variants,
       maxQty: Math.max(...available.map((v) => v.maxQty)),
       priceRange: { min: Math.min(...prices), max: Math.max(...prices) },
