@@ -29,7 +29,8 @@ const { parseMxPhone } = require("../lib/phone");
 const { settleCartAfterOrder } = require("./cart");
 const { round2: roundMoney, isProgramActive, getLoyaltySettings, reservePoints, syncOrderLoyalty } = require("../lib/loyalty");
 const { getPurchaseLimit } = require("../lib/purchaseLimits");
-const { shippingSettingsOf, computeShippingCost } = require("../lib/shipping");
+const { shippingSettingsOf, quoteDelivery, computeShippingCost } = require("../lib/shipping");
+const { parseLatLng, hasPoint } = require("../lib/geo");
 const { DELIVERY_METHODS, resolveCheckout } = require("../lib/checkoutOptions");
 const { sendMail } = require("../lib/mailer");
 const { verifyAccessToken, signOrderAccessToken, verifyOrderAccessToken } = require("../lib/jwt");
@@ -118,6 +119,10 @@ const shippingAddressSchema = new mongoose.Schema(
     neighborhood: { type: String, trim: true, maxlength: 120 },
     city: { type: String, trim: true, maxlength: 120 },
     state: { type: String, trim: true, maxlength: 120 },
+    // Pin del cliente en el mapa del checkout (opcional). Con cobertura por
+    // distancia (lib/shipping.js) es obligatorio para entregar a domicilio.
+    lat: { type: Number, min: -90, max: 90, default: undefined },
+    lng: { type: Number, min: -180, max: 180, default: undefined },
   },
   { _id: false }
 );
@@ -195,6 +200,10 @@ const orderSchema = new mongoose.Schema(
     // StoreConfig.shipping (lib/shipping.js) — 0 si la tienda no cobra envío,
     // si se alcanzó el envío gratis, en "pickup" y en ventas manuales de staff.
     shippingCost: { type: Number, min: 0, default: 0 },
+    // Distancia en línea recta de la bodega a la dirección, en km, cuando la
+    // tienda entrega por cobertura (lib/shipping.js#quoteDelivery). null =
+    // sin cobertura o recoger en tienda.
+    shippingDistanceKm: { type: Number, min: 0, default: null },
     // Calculado server-side = suma de items[].subtotal + shippingCost, nunca
     // aceptado del cliente — mismo criterio que Invoice.amount
     // (backend/routes/invoices.routes.js).
@@ -296,8 +305,22 @@ const applyShippingAddress = (req, rawAddress) => {
     if (phone.error) return phone.error;
     address.phone = phone.value;
   }
+  const source = rawAddress && typeof rawAddress === "object" ? rawAddress : {};
+  const point = parseLatLng(source.lat, source.lng, "La ubicación de la dirección de envío");
+  if (point.error) return point.error;
+  if (point.value) Object.assign(address, point.value);
   req.body.shippingAddress = address;
   return null;
+};
+
+// Al editar la dirección de un pedido sin mandar ubicación, el pin guardado
+// se conserva mientras la calle, el número y el C.P. sigan iguales (una
+// corrección de texto); si cambió el domicilio, el pin viejo ya no sirve.
+const SAME_PLACE_FIELDS = ["street", "exteriorNumber", "zipCode"];
+const keepStoredPin = (stored, incoming) => {
+  if (!hasPoint(stored) || hasPoint(incoming)) return incoming;
+  const samePlace = SAME_PLACE_FIELDS.every((field) => (incoming[field] ?? stored[field]) === stored[field]);
+  return samePlace ? { ...incoming, lat: stored.lat, lng: stored.lng } : incoming;
 };
 
 // Campos que POST / (staff) y POST /public aceptan del body; ver la lista
@@ -492,6 +515,8 @@ const buildOrderItems = async (Product, requestedItems, { requireActive }) => {
   const productsById = new Map(products.map((p) => [String(p._id), p]));
 
   const items = [];
+  // Recargo de envío por pieza (Product.shippingSurcharge, lib/shipping.js).
+  let surcharge = 0;
   for (const item of requestedItems) {
     const product = productsById.get(String(item.product));
     if (!product) {
@@ -539,6 +564,7 @@ const buildOrderItems = async (Product, requestedItems, { requireActive }) => {
     const { price, compareAtPrice } = variant ? variantPricing(product, variant) : product;
     const subtotal = price * item.quantity;
     const hasDiscount = compareAtPrice && compareAtPrice > price;
+    surcharge += (Number(product.shippingSurcharge) > 0 ? Number(product.shippingSurcharge) : 0) * item.quantity;
     items.push({
       product: product._id,
       productName: product.name,
@@ -550,7 +576,7 @@ const buildOrderItems = async (Product, requestedItems, { requireActive }) => {
     });
   }
   const total = items.reduce((sum, i) => sum + i.subtotal, 0);
-  return { items, total };
+  return { items, total, shippingSurcharge: roundMoney(surcharge) };
 };
 
 // Checkout público: por producto (sumando sus renglones y sus variantes — el
@@ -968,6 +994,44 @@ function registerRoutes(app, ctx) {
     sendError,
   });
 
+  // Cotización del envío a domicilio para el mapa del checkout: con la
+  // cobertura por distancia activa, dice si llegamos al pin del cliente, a
+  // cuántos km queda y la tarifa base (antes de `freeFrom` y del recargo por
+  // pieza, que el storefront ya conoce). La ubicación de la bodega nunca sale.
+  const quoteRateLimiter = createRateLimiter({
+    windowMs: 10 * 60 * 1000,
+    max: 120,
+    code: "RATE_LIMIT_SHIPPING_QUOTE_EXCEEDED",
+    message: "Demasiadas consultas de envío. Intenta de nuevo en unos minutos.",
+    sendError,
+  });
+
+  router.get("/public/shipping-quote", quoteRateLimiter, async (req, res) => {
+    try {
+      const StoreConfig = mongooseConnection.models.StoreConfig;
+      const storeConfig = StoreConfig ? await StoreConfig.findOne({ singletonKey: "default" }).lean() : null;
+      const settings = shippingSettingsOf(storeConfig);
+      if (!settings.coverage) return res.status(200).json({ coverage: false });
+
+      const point = parseLatLng(req.query.lat, req.query.lng, "La ubicación");
+      if (point.error || !point.value) {
+        return sendError(res, 400, "VALIDATION_ERROR", point.error || "Manda lat y lng de la ubicación.");
+      }
+      const quote = quoteDelivery(settings, point.value);
+      const inCoverage = !quote.error;
+      return res.status(200).json({
+        coverage: true,
+        inCoverage,
+        distanceKm: quote.distanceKm,
+        maxRadiusKm: settings.coverage.maxRadiusKm,
+        cost: inCoverage && settings.enabled ? quote.baseCost : inCoverage ? 0 : null,
+        ...(inCoverage ? {} : { message: quote.error.message }),
+      });
+    } catch (error) {
+      return sendError(res, 500, "INTERNAL_SERVER_ERROR", "Error al calcular el envío.");
+    }
+  });
+
   router.post(
     "/public",
     checkoutRateLimiter,
@@ -1003,6 +1067,8 @@ function registerRoutes(app, ctx) {
         }
 
         const { pickupPointId, ...orderData } = req.body;
+        const shippingSettings = shippingSettingsOf(storeConfig);
+        let delivery = { distanceKm: null, baseCost: shippingSettings.cost };
         if (checkout.deliveryMethod === "shipping") {
           const addr = orderData.shippingAddress || {};
           const missing = SHIPPING_ADDRESS_REQUIRED_FIELDS.filter((field) => !addr[field]);
@@ -1013,6 +1079,13 @@ function registerRoutes(app, ctx) {
               "VALIDATION_ERROR",
               `La dirección de envío está incompleta (falta: ${missing.join(", ")}).`
             );
+          }
+          // Cobertura por distancia: sin ubicación o fuera del radio no hay
+          // entrega a domicilio (el cliente puede cambiar la dirección o
+          // recoger). Se revisa aunque el envío sea gratis.
+          delivery = quoteDelivery(shippingSettings, addr);
+          if (delivery.error) {
+            return sendError(res, delivery.error.status, delivery.error.code, delivery.error.message);
           }
         } else {
           delete orderData.shippingAddress;
@@ -1059,10 +1132,14 @@ function registerRoutes(app, ctx) {
         }
 
         // El envío gratis se mide contra el subtotal de productos (ya con
-        // descuentos, también el del cupón), igual que en la canasta.
-        const shippingCost = couponResult?.freeShipping
-          ? 0
-          : computeShippingCost(shippingSettingsOf(storeConfig), itemsTotal, checkout.deliveryMethod);
+        // descuentos, también el del cupón), igual que en la canasta. El cupón
+        // de envío gratis y `freeFrom` quitan la tarifa, no el recargo por
+        // pieza (lib/shipping.js).
+        const shippingCost = computeShippingCost(shippingSettings, itemsTotal, checkout.deliveryMethod, {
+          baseCost: delivery.baseCost,
+          surcharge: built.shippingSurcharge,
+          freeShipping: Boolean(couponResult?.freeShipping),
+        });
 
         // El uso se aparta justo antes de guardar: si otro pedido se llevó el
         // último, este no sale con el descuento.
@@ -1111,6 +1188,7 @@ function registerRoutes(app, ctx) {
           ...checkout,
           items: built.items,
           shippingCost,
+          shippingDistanceKm: delivery.distanceKm,
           total,
           ...(gift ? { giftCard: gift } : {}),
           ...(pointsToUse ? { loyalty: { customer: req.checkoutCustomerId, redeemed: pointsToUse } } : {}),
@@ -1365,6 +1443,10 @@ function registerRoutes(app, ctx) {
     async (req, res) => {
       try {
         const previousStatus = req.order.status;
+        if (req.body.shippingAddress !== undefined) {
+          const stored = req.order.shippingAddress ? req.order.shippingAddress.toObject() : null;
+          req.body.shippingAddress = keepStoredPin(stored, req.body.shippingAddress);
+        }
         const allowedFields = ["status", "shippingAddress", "notes"];
         for (const key of allowedFields) {
           if (req.body[key] !== undefined) req.order[key] = req.body[key];

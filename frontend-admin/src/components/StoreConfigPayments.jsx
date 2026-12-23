@@ -4,6 +4,8 @@ import axios from "axios";
 import { getApiBaseUrl } from "../utils/apiBaseUrl";
 import { MEXICAN_BANKS } from "../utils/mexicanBanks";
 import StoreConfigListEditor from "./StoreConfigListEditor";
+import ShippingCoverageSection from "./ShippingCoverageSection";
+import { coverageToForm, coverageToPayload } from "../utils/shippingCoverage";
 import StoreConfigTabs from "./StoreConfigTabs";
 import Alert from "./Alert";
 
@@ -149,6 +151,9 @@ const StoreConfigPayments = () => {
   const [pricing, setPricing] = useState({ defaultMargin: "", rounding: "none" });
   const [homeDeliveryEnabled, setHomeDeliveryEnabled] = useState(true);
   const [shipping, setShipping] = useState(initialShipping);
+  const [coverage, setCoverage] = useState(() => coverageToForm(null));
+  // StoreConfig.location (pestaña Contacto), para "Usar la ubicación de la tienda".
+  const [storeLocation, setStoreLocation] = useState(null);
   const [pickupPoints, setPickupPoints] = useState([]);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [orderNotifications, setOrderNotifications] = useState(defaultOrderNotifications);
@@ -180,6 +185,8 @@ const StoreConfigPayments = () => {
       cost: data?.shipping?.cost != null ? String(data.shipping.cost) : "",
       freeFrom: data?.shipping?.freeFrom ? String(data.shipping.freeFrom) : "",
     });
+    setCoverage(coverageToForm(data?.shipping?.coverage));
+    setStoreLocation(data?.location || null);
     setPickupPoints(data?.pickupPoints || []);
     const saved = data?.paymentMethods || [];
     setUsingDefaultMethods(saved.length === 0);
@@ -235,6 +242,7 @@ const StoreConfigPayments = () => {
             enabled: shipping.enabled,
             cost: shipping.cost === "" ? null : Number(shipping.cost),
             freeFrom: shipping.freeFrom === "" ? null : Number(shipping.freeFrom),
+            coverage: coverageToPayload(coverage),
           },
           pickupPoints,
           paymentMethods: paymentMethods.map(formToMethod),
@@ -367,8 +375,8 @@ const StoreConfigPayments = () => {
                       min={1}
                       step="0.01"
                       inputMode="decimal"
-                      required
-                      placeholder="Ej. 99"
+                      required={!coverage.enabled}
+                      placeholder={coverage.enabled ? "Más allá de las tarifas" : "Ej. 99"}
                     />
                   </label>
                   <label>
@@ -393,6 +401,13 @@ const StoreConfigPayments = () => {
             ) : (
               <p style={{ marginTop: "0.5rem", fontSize: "0.9rem" }}>El envío a domicilio es gratis en todos los pedidos.</p>
             )}
+            <ShippingCoverageSection
+              value={coverage}
+              onChange={setCoverage}
+              shippingEnabled={shipping.enabled}
+              cost={shipping.cost}
+              storeLocation={storeLocation}
+            />
           </div>
         ) : null}
 

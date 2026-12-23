@@ -11,6 +11,14 @@
 // `kind`: "new" (función nueva) | "improvement" | "fix".
 const CHANGELOG = [
   {
+    id: "2026-12-22-cobertura-por-distancia",
+    date: "2026-12-22",
+    kind: "new",
+    modules: ["storeConfig", "orders", "products"],
+    title: "Entrega por distancia desde tu bodega",
+    body: "En Configurar tienda → Ventas y pagos puedes marcar tu bodega en un mapa, elegir hasta cuántos kilómetros entregas y cobrar el envío por distancia (por ejemplo, gratis hasta 5 km y $50 hasta 10 km). Tu tienda en línea le pedirá al cliente su ubicación y, si queda fuera de tu zona, le ofrecerá recoger su pedido. En cada pedido verás la distancia y un enlace a la ubicación exacta. También puedes poner un recargo de envío por pieza a los productos pesados o voluminosos. Si no lo activas, todo sigue igual.",
+  },
+  {
     id: "2026-12-22-costo-real-precio-sugerido",
     date: "2026-12-22",
     kind: "new",

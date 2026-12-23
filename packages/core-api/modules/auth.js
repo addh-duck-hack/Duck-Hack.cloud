@@ -21,6 +21,7 @@ const {
 } = require("../lib/moduleHelpers");
 const { describeValidationError } = require("../lib/validationMessages");
 const { parseMxPhone } = require("../lib/phone");
+const { parseLatLng } = require("../lib/geo");
 const { createAuthMiddleware, isValidRole, ROLES, STAFF_ROLES } = require("../lib/authMiddleware");
 const {
   validateJwtEnvConfig,
@@ -161,6 +162,10 @@ const userSchema = new mongoose.Schema({
           neighborhood: { type: String, required: true, trim: true, maxlength: 120 },
           city: { type: String, required: true, trim: true, maxlength: 120 },
           state: { type: String, required: true, trim: true, maxlength: 120 },
+          // Pin en el mapa (opcional): con la cobertura por distancia
+          // (lib/shipping.js) el checkout lo necesita para entregar.
+          lat: { type: Number, min: -90, max: 90, default: undefined },
+          lng: { type: Number, min: -180, max: 180, default: undefined },
           isDefault: { type: Boolean, default: false },
         },
         { timestamps: true }
@@ -924,6 +929,9 @@ function registerRoutes(app, ctx) {
         const addressPhone = parseMxPhone(fields.phone, { required: true, label: "El teléfono de la dirección" });
         if (addressPhone.error) return sendError(res, 400, "VALIDATION_ERROR", addressPhone.error);
         fields.phone = addressPhone.value;
+        const point = parseLatLng(req.body?.lat, req.body?.lng, "La ubicación de la dirección");
+        if (point.error) return sendError(res, 400, "VALIDATION_ERROR", point.error);
+        if (point.value) Object.assign(fields, point.value);
 
         const user = await User.findById(req.params.id);
         if (!user) {
@@ -974,6 +982,14 @@ function registerRoutes(app, ctx) {
         if (req.body?.label !== undefined) {
           target.label = asTrimmedString(req.body.label);
         }
+        // Pin: si viene (null/"" lo quita), se usa; si no viene y cambia la
+        // calle, el número o el C.P., el pin viejo ya no corresponde y se borra.
+        const pinSent = req.body?.lat !== undefined || req.body?.lng !== undefined;
+        const point = pinSent ? parseLatLng(req.body.lat, req.body.lng, "La ubicación de la dirección") : null;
+        if (point?.error) return sendError(res, 400, "VALIDATION_ERROR", point.error);
+        const placeChanged = ["street", "exteriorNumber", "zipCode"].some(
+          (field) => req.body?.[field] !== undefined && asTrimmedString(req.body[field]) !== target[field]
+        );
         for (const field of ADDRESS_FIELDS) {
           if (req.body?.[field] === undefined) continue;
           let normalized = asTrimmedString(req.body[field]);
@@ -986,6 +1002,10 @@ function registerRoutes(app, ctx) {
             normalized = addressPhone.value;
           }
           target[field] = normalized;
+        }
+        if (pinSent || placeChanged) {
+          target.lat = point?.value ? point.value.lat : undefined;
+          target.lng = point?.value ? point.value.lng : undefined;
         }
         if (req.body?.isDefault !== undefined) {
           if (req.body.isDefault) {

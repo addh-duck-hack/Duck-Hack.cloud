@@ -25,6 +25,8 @@ const { ROUNDING_MODES, parseMargin } = require("../lib/pricing");
 const { parseMxPhone, normalizeMxPhone, toWhatsappPhone } = require("../lib/phone");
 const { PAYMENT_METHOD_TYPES, publicCheckoutOptions } = require("../lib/checkoutOptions");
 const { resolveLiveMetrics } = require("../lib/liveMetrics");
+const { parseLatLng } = require("../lib/geo");
+const { MAX_TIERS, MAX_RADIUS_KM } = require("../lib/shipping");
 const { createModuleAuthorizer } = require("../lib/permissions");
 
 const HEX_COLOR_REGEX = /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/;
@@ -339,13 +341,39 @@ const storeThemeSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// Cobertura por distancia (lib/shipping.js): entrega solo dentro de
+// `maxRadiusKm` alrededor de `origin` (la bodega) y cobra por tramos de
+// distancia. Apagada por default. `origin` es privado: no sale en /public.
+const shippingTierSchema = new mongoose.Schema(
+  {
+    upToKm: { type: Number, required: true, min: 0.1, max: MAX_RADIUS_KM },
+    cost: { type: Number, required: true, min: 0, max: 1000000 },
+  },
+  { _id: false }
+);
+
+const shippingCoverageSchema = new mongoose.Schema(
+  {
+    enabled: { type: Boolean, default: false },
+    origin: {
+      lat: { type: Number, min: -90, max: 90, default: null },
+      lng: { type: Number, min: -180, max: 180, default: null },
+    },
+    maxRadiusKm: { type: Number, min: 0.1, max: MAX_RADIUS_KM, default: null },
+    tiers: { type: [shippingTierSchema], default: [] },
+  },
+  { _id: false }
+);
+
 // Envío del storefront (ver lib/shipping.js): si los productos cobran envío,
-// cuánto, y desde qué subtotal es gratis (null = nunca).
+// cuánto, desde qué subtotal es gratis (null = nunca) y, opcional, la
+// cobertura por distancia.
 const shippingSchema = new mongoose.Schema(
   {
     enabled: { type: Boolean, default: false },
     cost: { type: Number, min: 0, max: 1000000, default: null },
     freeFrom: { type: Number, min: 0, max: 1000000, default: null },
+    coverage: { type: shippingCoverageSchema, default: () => ({}) },
   },
   { _id: false }
 );
@@ -989,6 +1017,73 @@ const validateContactExtras = (payload) => {
   return null;
 };
 
+// shipping.coverage del payload → { value } normalizado o { error }. Apagada
+// se guarda tal cual (sin exigir nada) para no perder lo capturado; activa
+// exige el origen y el radio. Tarifas: de menor a mayor distancia, sin
+// repetir, dentro del radio.
+const parseShippingCoverage = (raw) => {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { error: "shipping.coverage debe ser un objeto." };
+  }
+  const enabled = Boolean(raw.enabled);
+  const origin = parseLatLng(raw.origin?.lat, raw.origin?.lng, "La ubicación de la bodega");
+  if (origin.error) return { error: origin.error };
+
+  let maxRadiusKm = null;
+  if (!(raw.maxRadiusKm === undefined || raw.maxRadiusKm === null || raw.maxRadiusKm === "")) {
+    maxRadiusKm = asFiniteNumber(raw.maxRadiusKm);
+    if (maxRadiusKm === null || maxRadiusKm < 0.1 || maxRadiusKm > MAX_RADIUS_KM) {
+      return { error: `El radio de entrega debe ser de 0.1 a ${MAX_RADIUS_KM} km.` };
+    }
+    maxRadiusKm = Math.round(maxRadiusKm * 10) / 10;
+  }
+
+  if (raw.tiers !== undefined && !Array.isArray(raw.tiers)) {
+    return { error: "shipping.coverage.tiers debe ser una lista." };
+  }
+  // Renglones vacíos (los dos campos en blanco) se ignoran: el admin deja uno
+  // de sobra al ir agregando.
+  const blank = (v) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
+  const rows = (raw.tiers || []).filter((t) => t && !(blank(t.upToKm) && blank(t.cost)));
+  if (rows.length > MAX_TIERS) return { error: `Se admiten hasta ${MAX_TIERS} tarifas por distancia.` };
+  const tiers = [];
+  for (const [index, row] of rows.entries()) {
+    const upToKm = asFiniteNumber(row.upToKm);
+    const cost = asFiniteNumber(row.cost);
+    if (blank(row.upToKm) || upToKm === null || upToKm < 0.1 || upToKm > MAX_RADIUS_KM) {
+      return { error: `La tarifa ${index + 1} necesita una distancia de 0.1 a ${MAX_RADIUS_KM} km.` };
+    }
+    if (blank(row.cost) || cost === null || cost < 0 || cost > 1000000) {
+      return { error: `La tarifa ${index + 1} necesita un costo entre 0 y 1,000,000.` };
+    }
+    tiers.push({ upToKm: Math.round(upToKm * 10) / 10, cost: Math.round(cost * 100) / 100 });
+  }
+  tiers.sort((a, b) => a.upToKm - b.upToKm);
+  for (let i = 1; i < tiers.length; i += 1) {
+    if (tiers[i].upToKm === tiers[i - 1].upToKm) {
+      return { error: `Hay dos tarifas para la misma distancia (${tiers[i].upToKm} km).` };
+    }
+  }
+
+  if (enabled) {
+    if (!origin.value) return { error: "Marca la ubicación de la bodega para activar la cobertura por distancia." };
+    if (maxRadiusKm === null) return { error: "Captura el radio máximo de entrega para activar la cobertura por distancia." };
+    const beyond = tiers.find((t) => t.upToKm > maxRadiusKm);
+    if (beyond) {
+      return { error: `La tarifa hasta ${beyond.upToKm} km pasa del radio máximo de entrega (${maxRadiusKm} km).` };
+    }
+  }
+
+  return {
+    value: {
+      enabled,
+      origin: origin.value || { lat: null, lng: null },
+      maxRadiusKm,
+      tiers,
+    },
+  };
+};
+
 const validateStoreConfigPayload = (sendError) => (req, res, next) => {
   const payload = req.body || {};
 
@@ -1146,10 +1241,31 @@ const validateStoreConfigPayload = (sendError) => (req, res, next) => {
     const freeFrom = amount(shipping.freeFrom, "freeFrom");
     if (freeFrom.error) return sendError(res, 400, "VALIDATION_ERROR", freeFrom.error);
     const enabled = Boolean(shipping.enabled);
-    if (enabled && !(cost.value > 0)) {
-      return sendError(res, 400, "VALIDATION_ERROR", "shipping.cost es requerido (mayor a 0) cuando los productos cobran envío.");
+
+    // Cobertura: opcional en el payload. Si no viene, se conserva la guardada
+    // (el PUT la escribe por ruta, ver más abajo).
+    let coverage;
+    if (shipping.coverage !== undefined) {
+      const parsed = parseShippingCoverage(shipping.coverage);
+      if (parsed.error) return sendError(res, 400, "VALIDATION_ERROR", parsed.error);
+      coverage = parsed.value;
     }
-    req.body.shipping = { enabled, cost: cost.value, freeFrom: freeFrom.value };
+
+    // Con costo, hace falta una tarifa: `cost`, o tarifas por distancia que
+    // alcancen todo el radio de entrega.
+    const tiersCoverRadius =
+      coverage?.enabled && coverage.tiers.length > 0 && coverage.tiers[coverage.tiers.length - 1].upToKm >= coverage.maxRadiusKm;
+    if (enabled && !(cost.value > 0) && !tiersCoverRadius) {
+      return sendError(
+        res,
+        400,
+        "VALIDATION_ERROR",
+        coverage?.enabled
+          ? "Captura el costo de envío, o tarifas por distancia que lleguen hasta el radio máximo."
+          : "shipping.cost es requerido (mayor a 0) cuando los productos cobran envío."
+      );
+    }
+    req.body.shipping = { enabled, cost: cost.value, freeFrom: freeFrom.value, ...(coverage ? { coverage } : {}) };
   }
 
   if (payload.pricing !== undefined) {
@@ -1240,6 +1356,17 @@ function registerRoutes(app, ctx) {
       delete config.orderNotifications;
       delete config.lowStockAlerts;
       delete config.pricing;
+      // La ubicación de la bodega es privada: el storefront pregunta la
+      // distancia a GET /api/orders/public/shipping-quote. De la cobertura
+      // solo sale lo que el cliente necesita ver (radio y tarifas), y solo si
+      // está activa.
+      if (config.shipping) {
+        const coverage = config.shipping.coverage;
+        delete config.shipping.coverage;
+        if (coverage?.enabled) {
+          config.shipping.coverage = { enabled: true, maxRadiusKm: coverage.maxRadiusKm, tiers: coverage.tiers || [] };
+        }
+      }
       // Entrega y pago: solo lo activo (y los métodos por default si la
       // tienda no ha configurado ninguno), con la forma que usa el checkout.
       Object.assign(config, publicCheckoutOptions(config));
@@ -1274,6 +1401,12 @@ function registerRoutes(app, ctx) {
       const updateData = {};
       for (const key of allowedFields) {
         if (req.body[key] !== undefined) updateData[key] = req.body[key];
+      }
+      // `shipping` se escribe campo por campo: un payload sin `coverage` (un
+      // admin anterior a la cobertura) no borra la que ya estaba guardada.
+      if (updateData.shipping) {
+        for (const [field, value] of Object.entries(updateData.shipping)) updateData[`shipping.${field}`] = value;
+        delete updateData.shipping;
       }
 
       if (Object.keys(updateData).length === 0) {

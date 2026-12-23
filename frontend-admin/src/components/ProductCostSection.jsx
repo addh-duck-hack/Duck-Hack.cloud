@@ -9,11 +9,11 @@ import { markupPercent, formatPercent, LOW_MARKUP } from "../utils/pricing";
 // - % de ganancia propio: vacío = el de la categoría o el general.
 // - Precios en otras tiendas (Costco en línea, Amazon, Mercado Libre…) para
 //   comparar.
-// value: { cost, previousCost, targetMargin, referencePrices, price, hasVariants }
+// value: { cost, previousCost, targetMargin, referencePrices, shippingSurcharge, price, hasVariants }
 export const emptyReference = () => ({ source: "", price: "", url: "" });
 
 const ProductCostSection = ({ value, onChange }) => {
-  const { cost, previousCost, targetMargin, referencePrices, price, hasVariants } = value;
+  const { cost, previousCost, targetMargin, referencePrices, shippingSurcharge, price, hasVariants } = value;
   const markup = markupPercent(price, cost);
   const costUp = cost !== "" && previousCost !== null && previousCost !== undefined && Number(cost) > Number(previousCost);
   const cheapest = referencePrices.filter((r) => r.price !== "").reduce((min, r) => (min === null || Number(r.price) < Number(min.price) ? r : min), null);
@@ -49,6 +49,22 @@ const ProductCostSection = ({ value, onChange }) => {
           {markup !== null && markup < LOW_MARKUP ? <small style={{ color: "var(--error-color, #c0392b)" }}>Menos de {LOW_MARKUP}% sobre el costo.</small> : null}
         </div>
       </div>
+      <label style={{ display: "block", maxWidth: 320, marginTop: "0.75rem" }}>
+        Recargo de envío por pieza (MXN)
+        <input
+          type="number"
+          min="0"
+          max="100000"
+          step="0.01"
+          value={shippingSurcharge}
+          onChange={(e) => set({ shippingSurcharge: e.target.value })}
+          placeholder="Sin recargo"
+        />
+        <small style={{ opacity: 0.75 }}>
+          Para productos pesados o voluminosos: se suma al envío a domicilio por cada pieza, aunque el pedido tenga envío
+          gratis. Este dato sí lo ve el cliente.
+        </small>
+      </label>
       {hasVariants ? (
         <p style={{ fontSize: "0.85rem", opacity: 0.8 }}>
           Con variantes, cada una guarda su propio costo al recibir compras; el precio sugerido por variante se revisa en el detalle de la compra.
