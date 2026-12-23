@@ -30,6 +30,8 @@ const initialState = {
   previousCost: null,
   targetMargin: "",
   referencePrices: [],
+  // Recargo de envío por pieza (lib/shipping.js); este sí lo ve el cliente.
+  shippingSurcharge: "",
 };
 
 const numberOrBlank = (value) => (value === undefined || value === null ? "" : String(value));
@@ -111,6 +113,7 @@ const ProductForm = () => {
           cost: numberOrBlank(p.cost),
           previousCost: p.previousCost ?? null,
           targetMargin: numberOrBlank(p.targetMargin),
+          shippingSurcharge: p.shippingSurcharge ? String(p.shippingSurcharge) : "",
           referencePrices: (p.referencePrices || []).map((r) => ({ source: r.source || "", price: numberOrBlank(r.price), url: r.url || "", checkedAt: r.checkedAt })),
         });
       } catch (err) {
@@ -163,6 +166,7 @@ const ProductForm = () => {
         isActive: form.isActive,
         cost: form.cost === "" ? null : Number(form.cost),
         targetMargin: form.targetMargin === "" ? null : Number(form.targetMargin),
+        shippingSurcharge: form.shippingSurcharge === "" ? 0 : Number(form.shippingSurcharge),
         referencePrices: form.referencePrices
           .filter((r) => r.source.trim() || r.price !== "")
           .map((r) => ({ source: r.source.trim(), price: r.price === "" ? null : Number(r.price), url: r.url.trim(), ...(r.checkedAt ? { checkedAt: r.checkedAt } : {}) })),
@@ -256,7 +260,7 @@ const ProductForm = () => {
         />
 
         <ProductCostSection
-          value={{ cost: form.cost, previousCost: form.previousCost, targetMargin: form.targetMargin, referencePrices: form.referencePrices, price: form.price, hasVariants: form.options.length > 0 }}
+          value={{ cost: form.cost, previousCost: form.previousCost, targetMargin: form.targetMargin, referencePrices: form.referencePrices, shippingSurcharge: form.shippingSurcharge, price: form.price, hasVariants: form.options.length > 0 }}
           onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
         />
 

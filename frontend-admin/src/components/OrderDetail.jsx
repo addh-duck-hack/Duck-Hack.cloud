@@ -149,6 +149,20 @@ const OrderDetail = () => {
               <br />
               C.P. {order.shippingAddress.zipCode}
             </p>
+            {/* Pin del checkout (cobertura por distancia, lib/shipping.js): para
+                quien entrega, el enlace abre la ubicación exacta. */}
+            {Number.isFinite(order.shippingAddress.lat) && Number.isFinite(order.shippingAddress.lng) ? (
+              <p style={{ marginTop: 0, paddingLeft: "1rem" }}>
+                {Number.isFinite(order.shippingDistanceKm) ? `A ${order.shippingDistanceKm} km de la bodega (en línea recta) · ` : ""}
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${order.shippingAddress.lat},${order.shippingAddress.lng}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Ver ubicación en el mapa
+                </a>
+              </p>
+            ) : null}
           </div>
         ) : null}
         {order.notes ? <p>Notas: {order.notes}</p> : null}

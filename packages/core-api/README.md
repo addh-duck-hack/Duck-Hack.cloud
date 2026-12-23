@@ -136,6 +136,18 @@ vault, not in this repo).
   `GET /purchases/:id/pricing` + `POST /purchases/:id/apply-prices`, the
   latter also needs `products`). Mirrored for live previews in
   `frontend-admin/src/utils/pricing.js` — keep both in sync.
+- `lib/shipping.js` + `lib/geo.js` — storefront shipping from
+  `StoreConfig.shipping`: flat `cost`, free from `freeFrom`, plus the optional
+  `coverage` (off by default): home delivery only within `maxRadiusKm`
+  (straight line, haversine) of the warehouse `origin`, priced by distance
+  `tiers` (first tier that reaches the distance; beyond the last, `cost`).
+  With coverage, a home-delivery order needs `shippingAddress.lat/lng`
+  (`400 LOCATION_REQUIRED` / `400 OUT_OF_COVERAGE`) and stores
+  `shippingDistanceKm`. `Product.shippingSurcharge` × quantity is added on top
+  whenever the store charges shipping, even past `freeFrom` or with a
+  free-shipping coupon. `origin` never leaves staff routes: the storefront
+  asks `GET /api/orders/public/shipping-quote?lat=&lng=` for the distance and
+  base tariff. `User.addresses` carry the same optional pin.
 - `modules/inventory.js` — stock per product, or per product + variant
   (`/api/inventory`). Data from before categories/variants needs
   `backend/scripts/migrate-categories-variants.mongo.js` once per store.
