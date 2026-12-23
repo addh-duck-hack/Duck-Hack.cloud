@@ -16,7 +16,8 @@
 // puede aplicar en cualquier paso desde el resumen.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../utils/apiClient';
-import { EMPTY_SHIPPING_ADDRESS, SHIPPING_ADDRESS_FIELDS, pickShippingAddress } from '../utils/address';
+import { EMPTY_SHIPPING_ADDRESS, SHIPPING_ADDRESS_FIELDS, pickShippingAddress, pinOf } from '../utils/address';
+import { useShippingQuote } from './useShippingQuote';
 import { useAuth } from './useAuth';
 import { useCart } from './useCart';
 import { useCoupon } from './useCoupon';
@@ -45,6 +46,17 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const INITIAL_CONTACT = { customerName: '', customerEmail: '', customerPhone: '' };
 
 export const formatOrderFolio = (orderNumber) => `TAC-${String(orderNumber ?? '').padStart(5, '0')}`;
+
+// Aviso cuando el pin queda fuera de la zona de entrega (cobertura por
+// distancia). Sin puntos de venta, no se ofrece recoger.
+export const outOfCoverageMessage = (quote, coverage, hasPickup) => {
+  const km = (n) => `${Number(n).toLocaleString('es-MX', { maximumFractionDigits: 1 })} km`;
+  const where =
+    Number.isFinite(quote?.distanceKm) && coverage?.maxRadiusKm
+      ? `Tu ubicación está a ${km(quote.distanceKm)} y entregamos hasta ${km(coverage.maxRadiusKm)}.`
+      : 'Todavía no entregamos en tu ubicación.';
+  return `${where} ${hasPickup ? 'Cambia la dirección o elige recoger tu pedido.' : 'Elige otra dirección.'}`;
+};
 
 // Enlace a Google Maps de un punto de venta con coordenadas.
 export const mapsHref = (point) =>
@@ -78,6 +90,10 @@ export const useCheckout = () => {
   const [pickupPointId, setPickupPointId] = useState('');
   const [contact, setContact] = useState(INITIAL_CONTACT);
   const [shippingAddress, setShippingAddress] = useState(EMPTY_SHIPPING_ADDRESS);
+  // Pin del cliente en el mapa ({ lat, lng } o null): con la cobertura por
+  // distancia de la tienda es obligatorio para el envío a domicilio. Va aparte
+  // de los campos de texto y se une a la dirección al enviar el pedido.
+  const [pin, setPinState] = useState(null);
   const [paymentMethodId, setPaymentMethodId] = useState('');
   const [notes, setNotes] = useState('');
   const [stepError, setStepError] = useState('');
@@ -154,11 +170,23 @@ export const useCheckout = () => {
     customerEmail: auth.isAuthenticated ? auth.user?.email : '',
   });
 
+  // ---- Cobertura por distancia (null si la tienda no la usa) ----
+  const coverage = cart.coverage;
+  const quote = useShippingQuote(pin, Boolean(coverage));
+
   // ---- Totales según la entrega y el cupón (mismo cálculo que el backend) ----
   const itemsTotal = Math.max(0, cart.subtotal - coupon.discount);
-  const shippingOptions = { itemsTotal, freeShipping: coupon.freeShipping };
-  const homeShipping = cart.shippingFor('shipping', shippingOptions);
-  const shipping = deliveryMethod ? cart.shippingFor(deliveryMethod, shippingOptions) : null;
+  // Con cobertura y envío con costo, la tarifa sale de la cotización: hasta
+  // tener la ubicación, el envío a domicilio queda por calcular (null).
+  const homeShippingKnown = !coverage || !cart.shippingEnabled || quote.status === 'ok';
+  const shippingOptions = {
+    itemsTotal,
+    freeShipping: coupon.freeShipping,
+    ...(quote.status === 'ok' && quote.cost !== undefined ? { baseCost: quote.cost } : {}),
+  };
+  const homeShipping = homeShippingKnown ? cart.shippingFor('shipping', shippingOptions) : null;
+  const shipping = deliveryMethod === 'pickup' ? 0 : deliveryMethod === 'shipping' ? homeShipping : null;
+  const shippingPending = deliveryMethod !== 'pickup' && options.homeDeliveryEnabled && !homeShippingKnown;
   const total = itemsTotal + (shipping || 0);
 
   // ---- Tus datos ----
@@ -188,6 +216,26 @@ export const useCheckout = () => {
     setSelectedAddressId(address?._id || '');
     const picked = pickShippingAddress(address);
     if (picked) setShippingAddress(picked);
+    setPinState(pinOf(address));
+  };
+
+  // Pin desde el mapa o "usar mi ubicación". Con sesión y una dirección
+  // guardada elegida, se guarda también en la libreta (sin esperar ni avisar
+  // si falla: el pedido lleva el pin de todos modos).
+  const setPin = (point) => {
+    setStepError('');
+    const next = point ? { lat: Math.round(point.lat * 1e6) / 1e6, lng: Math.round(point.lng * 1e6) / 1e6 } : null;
+    setPinState(next);
+    if (!next || !auth.isAuthenticated || showNewAddressForm || !selectedAddressId) return;
+    apiFetch(`/api/users/${auth.user._id}/addresses/${selectedAddressId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${auth.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(next),
+    })
+      .then((data) => {
+        if (data?.user?.addresses) setAddresses(data.user.addresses);
+      })
+      .catch(() => {});
   };
 
   // Con predeterminada → se preselecciona; si no, ninguna (hay que elegir).
@@ -200,6 +248,7 @@ export const useCheckout = () => {
     else {
       setSelectedAddressId('');
       setShippingAddress(EMPTY_SHIPPING_ADDRESS);
+      setPinState(null);
     }
   };
 
@@ -230,6 +279,7 @@ export const useCheckout = () => {
     setShowNewAddressForm(false);
     setContact(INITIAL_CONTACT);
     setShippingAddress(EMPTY_SHIPPING_ADDRESS);
+    setPinState(null);
   };
 
   const selectSavedAddress = (address) => {
@@ -241,6 +291,7 @@ export const useCheckout = () => {
   const openNewAddressForm = () => {
     setSelectedAddressId('');
     setShippingAddress(EMPTY_SHIPPING_ADDRESS);
+    setPinState(null);
     setShowNewAddressForm(true);
   };
 
@@ -264,7 +315,7 @@ export const useCheckout = () => {
       const data = await apiFetch(`/api/users/${auth.user._id}/addresses`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${auth.token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(shippingAddress),
+        body: JSON.stringify({ ...shippingAddress, ...(pin || {}) }),
       });
       const updated = data.user?.addresses || [];
       setAddresses(updated);
@@ -302,6 +353,12 @@ export const useCheckout = () => {
           return auth.isAuthenticated && addresses.length && !selectedAddressId
             ? 'Elige la dirección de entrega.'
             : `Completa la dirección de entrega: ${missingAddress.join(', ')}.`;
+        }
+        if (coverage) {
+          if (!pin) return 'Marca en el mapa dónde entregamos tu pedido.';
+          if (quote.status === 'loading') return 'Estamos revisando si llegamos a tu ubicación; espera un momento.';
+          if (quote.status === 'out') return outOfCoverageMessage(quote, coverage, hasPickup);
+          if (quote.status === 'error') return 'No pudimos revisar tu ubicación. Intenta de nuevo en un momento.';
         }
       }
     }
@@ -357,7 +414,7 @@ export const useCheckout = () => {
       const summary = { count: cart.count, subtotal: cart.subtotal, savings: cart.savings, coupon: coupon.applied };
       const created = await cart.submitOrder({
         ...contact,
-        shippingAddress,
+        shippingAddress: { ...shippingAddress, ...(pin || {}) },
         deliveryMethod,
         pickupPointId: pickupPoint?._id,
         paymentMethod: paymentMethod._id,
@@ -375,6 +432,13 @@ export const useCheckout = () => {
       if (String(err.code || '').startsWith('COUPON_') && coupon.applied) {
         coupon.remove();
         setStepError(`${err.message} Quitamos el cupón: revisa el total y confirma de nuevo.`);
+        return;
+      }
+      // Ubicación que falta o quedó fuera de la zona (p. ej. la tienda cambió
+      // el radio): de vuelta al paso de la dirección, con el motivo.
+      if (err.code === 'LOCATION_REQUIRED' || err.code === 'OUT_OF_COVERAGE') {
+        setStep(2);
+        setStepError(err.message);
         return;
       }
       setStepError(err.message || 'No fue posible enviar tu pedido. Intenta de nuevo.');
@@ -401,9 +465,17 @@ export const useCheckout = () => {
     // envío a domicilio (para mostrarlo antes de elegir).
     shipping,
     homeShipping,
+    shippingPending,
     itemsTotal,
     total,
     coupon,
+
+    // Cobertura por distancia (null sin cobertura): pin del cliente y la
+    // cotización (useShippingQuote).
+    coverage,
+    pin,
+    setPin,
+    quote,
 
     // Entrega
     deliveryMethod,

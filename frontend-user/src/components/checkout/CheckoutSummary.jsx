@@ -71,16 +71,24 @@ const CouponField = ({ coupon }) => {
 const PRIMARY_LABELS = ['Continuar con la entrega', 'Continuar con tus datos', 'Continuar al pago', 'Confirmar pedido'];
 
 const CheckoutSummary = ({ co }) => {
-  const { cart, step, shipping, total, deliveryMethod, coupon, itemsTotal } = co;
+  const { cart, step, shipping, deliveryMethod, coupon, itemsTotal } = co;
   const { lines, count, subtotal, savings, regularSubtotal, shippingEnabled, freeShippingFrom } = cart;
 
   // Envío: con la entrega elegida, el de esa entrega; antes de elegir, el
   // costo fijo del envío a domicilio (o gratis si la tienda solo entrega en
   // punto de venta), ya sumado al total.
-  const estimatedShipping = shipping !== null ? shipping : co.options.homeDeliveryEnabled ? co.homeShipping : 0;
-  const shownTotal = shipping !== null ? total : itemsTotal + estimatedShipping;
-  const shippingText = estimatedShipping === 0 ? 'Gratis' : formatMxn(estimatedShipping);
-  const showPickupHint = shipping === null && estimatedShipping > 0 && co.hasPickup;
+  // Con cobertura por distancia y sin ubicación (shippingPending), el envío
+  // queda por calcular y el total se muestra sin él.
+  const estimatedShipping = co.shippingPending
+    ? null
+    : shipping !== null
+      ? shipping
+      : co.options.homeDeliveryEnabled
+        ? co.homeShipping
+        : 0;
+  const shownTotal = itemsTotal + (estimatedShipping || 0);
+  const shippingText = estimatedShipping === null ? 'Según tu ubicación' : estimatedShipping === 0 ? 'Gratis' : formatMxn(estimatedShipping);
+  const showPickupHint = shipping === null && (estimatedShipping === null || estimatedShipping > 0) && co.hasPickup;
 
   // La meta se mide contra el subtotal ya con el cupón (como en el backend);
   // con un cupón de envío gratis ya no hace falta.
@@ -139,7 +147,7 @@ const CheckoutSummary = ({ co }) => {
           </dd>
         </div>
         <div className="co-summary-total">
-          <dt>Total</dt>
+          <dt>{estimatedShipping === null ? 'Total sin envío' : 'Total'}</dt>
           <dd>{formatMxn(shownTotal)}</dd>
         </div>
       </dl>

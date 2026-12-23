@@ -142,10 +142,11 @@ const CartDrawer = () => {
               ) : null}
               <div>
                 <dt>Envío</dt>
-                <dd>{shipping === 0 ? 'Gratis' : formatMxn(shipping)}</dd>
+                {/* null: cobertura por distancia, se calcula con la ubicación en el checkout. */}
+                <dd>{shipping === null ? 'Según tu ubicación' : shipping === 0 ? 'Gratis' : formatMxn(shipping)}</dd>
               </div>
               <div className="cart-drawer-total">
-                <dt>Total</dt>
+                <dt>{shipping === null ? 'Total sin envío' : 'Total'}</dt>
                 <dd>{formatMxn(total)}</dd>
               </div>
             </dl>

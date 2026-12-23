@@ -1179,3 +1179,13 @@
     transition: none;
   }
 }
+
+/* ---- ¿Dónde entregamos? (cobertura por distancia, DeliveryLocation.jsx) ---- */
+.co-location .co-btn {
+  height: 44px;
+  padding: 0 20px;
+}
+
+.co-location .co-location-status {
+  margin: 14px 0 0;
+}

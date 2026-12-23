@@ -5,6 +5,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useCheckoutAccount } from '../../hooks/useCheckout';
 import AddressFields from './AddressFields';
+import DeliveryLocation from './DeliveryLocation';
 
 const addressLine = (a) =>
   [
@@ -236,6 +237,7 @@ const GuestDetails = ({ co }) => {
             <>
               <h3 className="co-subtitle">Dirección de entrega</h3>
               <AddressFields value={co.shippingAddress} onChange={co.onAddressFieldChange} idPrefix="co-guest" />
+              <DeliveryLocation co={co} />
             </>
           ) : null}
         </>
@@ -275,6 +277,8 @@ const StepDetails = ({ co }) => {
             <>
               <h3 className="co-subtitle">Dirección de entrega</h3>
               <AccountAddresses co={co} />
+              {/* Con una dirección nueva, el pin se guarda junto con ella. */}
+              {co.isLoadingAddresses ? null : <DeliveryLocation co={co} />}
             </>
           ) : null}
         </>

@@ -6,8 +6,11 @@ import { mapsHref } from '../../hooks/useCheckout';
 
 const shippingNote = (co) => {
   const { cart } = co;
+  // Cobertura por distancia sin ubicación todavía: el costo sale en Tus datos.
+  if (co.homeShipping === null) return 'Según tu ubicación';
   if (!cart.shippingEnabled) return 'Gratis';
   if (co.homeShipping === 0) return 'Gratis en este pedido';
+  if (co.coverage) return formatMxn(co.homeShipping);
   return cart.freeShippingFrom
     ? `${formatMxn(cart.shippingCost)} · gratis desde ${formatMxn(cart.freeShippingFrom)}`
     : formatMxn(cart.shippingCost);

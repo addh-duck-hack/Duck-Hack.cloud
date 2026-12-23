@@ -67,6 +67,8 @@ export const normalizeApiProduct = (p) => {
     // Reseñas aprobadas (las calcula el backend al moderar, modules/reviews.js).
     ratingAvg: Number(p.ratingAvg) || 0,
     ratingCount: Number(p.ratingCount) || 0,
+    // Recargo de envío por pieza (Product.shippingSurcharge, ver useCart).
+    shippingSurcharge: Number(p.shippingSurcharge) > 0 ? Number(p.shippingSurcharge) : 0,
     meta: p.meta,
     ...normalizeVariants(p, images),
   };

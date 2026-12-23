@@ -34,6 +34,13 @@ export const pickShippingAddress = (addr) => {
   return Object.fromEntries(Object.keys(EMPTY_SHIPPING_ADDRESS).map((field) => [field, addr[field] || '']));
 };
 
+// Pin en el mapa de una dirección ({ lat, lng }) o null. Va aparte de los
+// campos de texto: solo el checkout lo maneja (cobertura por distancia,
+// packages/core-api/lib/shipping.js). El formulario de la libreta no lo manda,
+// así el backend borra el pin si cambia la calle, el número o el C.P.
+export const pinOf = (addr) =>
+  Number.isFinite(addr?.lat) && Number.isFinite(addr?.lng) ? { lat: addr.lat, lng: addr.lng } : null;
+
 // Dirección guardada -> valores del formulario de edición de la libreta.
 export const savedAddressToForm = (addr) => ({
   ...EMPTY_SAVED_ADDRESS,

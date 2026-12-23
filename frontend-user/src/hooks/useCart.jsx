@@ -21,20 +21,29 @@ const STORAGE_KEY = 'store.cart.v1';
 const SYNC_KEY = 'store.cart.sync.v1';
 const SYNC_DELAY_MS = 1000;
 
-// Envío según StoreConfig.shipping (lo configura el admin en "Pagos y
-// ventas"), mismo cálculo que packages/core-api/lib/shipping.js: si la tienda
+// Envío según StoreConfig.shipping (lo configura el admin en "Ventas y
+// pagos"), mismo cálculo que packages/core-api/lib/shipping.js: si la tienda
 // cobra envío se cobra `cost`, salvo que el subtotal (ya con descuentos)
 // llegue a `freeFrom`. Sin configuración (o mientras carga) no se cobra, igual
 // que el backend. Aquí se asume entrega a domicilio; "recoger en tienda" (sin
 // envío) se elige en el checkout y el backend recalcula.
+// `coverage` (cobertura por distancia; null si la tienda no la usa): la tarifa
+// depende de la ubicación del cliente y la da GET /api/orders/public/
+// shipping-quote (useShippingQuote) — hasta tenerla, el envío a domicilio
+// queda "por calcular". El recargo por pieza (shippingSurcharge × cantidad)
+// se suma aunque haya envío gratis.
 const shippingSettingsOf = (config) => {
   const shipping = config?.shipping || {};
   const cost = Number(shipping.cost);
   const freeFrom = Number(shipping.freeFrom);
+  const coverage = shipping.coverage?.enabled
+    ? { maxRadiusKm: Number(shipping.coverage.maxRadiusKm) || null, tiers: shipping.coverage.tiers || [] }
+    : null;
   return {
-    shippingEnabled: Boolean(shipping.enabled) && cost > 0,
+    shippingEnabled: Boolean(shipping.enabled) && (cost > 0 || Boolean(coverage?.tiers.length)),
     shippingCost: cost > 0 ? cost : 0,
     freeShippingFrom: freeFrom > 0 ? freeFrom : null,
+    coverage,
   };
 };
 
@@ -127,6 +136,7 @@ const buildLine = (product, qty, options = {}, variant = null) => {
     compareAtPrice: compareAtOf(sellable),
     maxQty: sellable.maxQty,
     purchaseLimit: sellable.purchaseLimit,
+    shippingSurcharge: Number(product.shippingSurcharge) > 0 ? Number(product.shippingSurcharge) : 0,
     options,
     qty,
   };
@@ -195,7 +205,7 @@ const readStored = () => {
 export const CartProvider = ({ children }) => {
   const [lines, setLines] = useState(readStored);
   const { config } = useStoreConfig();
-  const { shippingEnabled, shippingCost, freeShippingFrom } = shippingSettingsOf(config);
+  const { shippingEnabled, shippingCost, freeShippingFrom, coverage } = useMemo(() => shippingSettingsOf(config), [config]);
   // Panel lateral de la canasta (CartDrawer): estado de UI compartido para que
   // la barra, las tarjetas y la ficha lo abran.
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -481,17 +491,28 @@ export const CartProvider = ({ children }) => {
     // Con cupón, `itemsTotal` es el subtotal ya menos el descuento: la meta de
     // envío gratis se mide contra él, igual que en el backend
     // (packages/core-api/modules/orders.js#POST /public).
-    const shippingOf = (itemsTotal) =>
-      !shippingEnabled || itemsTotal <= 0 || (freeShippingFrom && itemsTotal >= freeShippingFrom) ? 0 : shippingCost;
-    const shipping = shippingOf(subtotal);
+    // Recargo de envío por pieza de las líneas (líneas guardadas antes de que
+    // existiera el campo cuentan 0; el backend recalcula de todos modos).
+    const surcharge = Math.round(lines.reduce((sum, l) => sum + (Number(l.shippingSurcharge) || 0) * l.qty, 0) * 100) / 100;
+    // `baseCost`: la tarifa de la cotización por distancia (default `cost`).
+    // `freeShipping` (cupón) y `freeFrom` quitan la tarifa, no el recargo.
+    const shippingOf = (itemsTotal, { freeShipping = false, baseCost = shippingCost } = {}) => {
+      if (!shippingEnabled || itemsTotal <= 0) return 0;
+      const waived = freeShipping || Boolean(freeShippingFrom && itemsTotal >= freeShippingFrom);
+      return (waived ? 0 : baseCost) + surcharge;
+    };
+    // Con cobertura, sin ubicación no se sabe la tarifa: null = por calcular.
+    const shipping = coverage && shippingEnabled ? null : shippingOf(subtotal);
     return {
       lines,
       count,
       subtotal,
       shipping,
-      total: subtotal + shipping,
-      shippingFor: (deliveryMethod, { itemsTotal = subtotal, freeShipping = false } = {}) =>
-        deliveryMethod === 'pickup' || freeShipping ? 0 : shippingOf(itemsTotal),
+      total: subtotal + (shipping || 0),
+      shippingFor: (deliveryMethod, { itemsTotal = subtotal, freeShipping = false, baseCost } = {}) =>
+        deliveryMethod === 'pickup' ? 0 : shippingOf(itemsTotal, { freeShipping, ...(baseCost !== undefined ? { baseCost } : {}) }),
+      surcharge,
+      coverage,
       savings,
       regularSubtotal: subtotal + savings,
       // Config de envío: `freeShippingFrom` es null si nunca es gratis; la meta
@@ -511,7 +532,7 @@ export const CartProvider = ({ children }) => {
       openCart,
       closeCart,
     };
-  }, [lines, shippingEnabled, shippingCost, freeShippingFrom, addItem, setQty, removeItem, clear, qtyOf, setProductQty, limitOf, submitOrder, isCartOpen, openCart, closeCart]);
+  }, [lines, shippingEnabled, shippingCost, freeShippingFrom, coverage, addItem, setQty, removeItem, clear, qtyOf, setProductQty, limitOf, submitOrder, isCartOpen, openCart, closeCart]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 };
